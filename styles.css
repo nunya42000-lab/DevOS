@@ -885,13 +885,39 @@
        track and blow the layout out regardless of what the track says.
        The full drawer comes to ~512px wide, well inside the .transform-
        drawer max-width: 85vw cap. */
+    /* Navigation drawer sizing. Every cell reads --nav-cell, which is
+       capped at 72px on wide screens and shrinks with the viewport so the
+       drawer always fits a phone. Six cells, a divider and the drawer
+       padding together need 6*cell + 66px of width (2 grid gaps of 4px each
+       side, a 16px divider plus 8px margin, 24px padding, 2px border). The
+       drawer gets 100vw minus 16px, so the cell solves to (100vw - 82px) / 6.
+       Font size scales from the cell so glyphs stay centred in the square. */
+    #navDrawer {
+        --nav-cell: min(72px, calc((100vw - 82px) / 6));
+        max-width: calc(100vw - 16px);
+        padding: 12px;
+        box-sizing: border-box;
+    }
+    /* Very narrow phones (<360px): tighten the drawer's own padding, grid
+       gaps and divider so six 44px-plus cells still fit. Overhead drops from
+       66px to 34px, so the cell solves to (100vw - 50px) / 6. */
+    @media (max-width: 359px) {
+        #navDrawer {
+            --nav-cell: min(72px, calc((100vw - 50px) / 6));
+            padding: 6px;
+        }
+        #navDrawer div[style*="display:grid"] { gap: 2px !important; }
+        #navDrawer div[style*="grid-template-columns: 16px"] { margin: 0 2px !important; }
+    }
     .nav-drawer-btn {
-        width: 72px; height: 72px; min-width: 72px; min-height: 72px;
-        font-size: 26px; background: var(--bg); border: 1px solid var(--border);
+        width: var(--nav-cell); height: var(--nav-cell);
+        min-width: var(--nav-cell); min-height: var(--nav-cell);
+        font-size: calc(var(--nav-cell) * 0.36); background: var(--bg);
+        border: 1px solid var(--border);
         border-radius: 14px;
         padding: 0;
     }
-    .nav-drawer-btn#navDrawerSelectLockBtn { font-size: 16px; }
+    .nav-drawer-btn#navDrawerSelectLockBtn { font-size: calc(var(--nav-cell) * 0.22); }
         
     .sleek-input {
         background: #1e2227; border: 1px solid #3e4451; border-radius: 8px; color: #fff;
