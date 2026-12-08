@@ -724,18 +724,65 @@
         font: inherit;
         touch-action: manipulation;
     }
+    #panelRight .diag-results {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        margin-top: 8px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+        background: color-mix(in srgb, var(--surface) 72%, transparent);
+    }
+    #panelRight .diag-results-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 4px 10px;
+        padding: 9px 10px;
+        color: var(--accent);
+        background: var(--panel);
+        border-bottom: 1px solid var(--border);
+        font: 800 10px/1.3 var(--font-UI);
+        letter-spacing: .7px;
+    }
+    #panelRight .diag-results-hint {
+        color: var(--text);
+        opacity: .55;
+        font: 10px/1.3 var(--font-UI);
+        letter-spacing: 0;
+        font-weight: 400;
+    }
     #panelRight .diag-report {
-        min-height: 120px;
-        max-height: min(42vh, 360px);
+        display: block;
+        box-sizing: border-box;
+        width: 100%;
+        min-width: 0;
+        min-height: 190px;
+        max-height: min(48vh, 440px);
         overflow: auto;
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
-        background: #0f1218;
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 10px;
-        font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        background: #0b1017;
+        padding: 11px;
+        color: #d6deeb;
+        font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
         overflow-wrap: anywhere;
+        white-space: normal;
+        scrollbar-gutter: stable;
+    }
+    #panelRight .diag-report:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: -2px;
+    }
+    #panelRight .diag-empty {
+        display: grid;
+        min-height: 160px;
+        place-items: center;
+        padding: 12px;
+        color: #8491a3;
+        text-align: center;
     }
     #panelRight #toolFilter {
         min-height: 44px;
@@ -1541,15 +1588,10 @@
     max-height: 50vh; overflow-y: auto; margin-top: 15px; display: flex; flex-direction: column; gap: 8px;
     }
     /* CodeMirror 6 Strict Dimensions */
-    #cm6Container { touch-action: pan-x pan-y; min-width: 0; min-height: 0; }
-    .cm-editor { height: 100%; width: 100%; min-width: 0; font-family: monospace; font-size: 14px; touch-action: pan-x pan-y; }
-    .cm-scroller { overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-gutter: stable; }
-    .cm-content { min-height: 100%; padding: 12px 10px max(30vh, 180px); caret-color: var(--accent); -webkit-user-select: text; user-select: text; }
-    .cm-line { padding: 0 2px; }
-    .cm-selectionBackground { border-radius: 2px; }
-    .cm-cursor, .cm-dropCursor { border-left-width: 2px; }
-    #rawTerminal { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; caret-color: var(--accent); overscroll-behavior: contain; }
-    #editorView { touch-action: pan-x pan-y; min-width: 0; min-height: 0; }
+    #cm6Container { touch-action: manipulation; }
+    .cm-editor { height: 100%; width: 100%; font-family: monospace; font-size: 14px; touch-action: manipulation; }
+    .cm-scroller { overflow: auto; touch-action: manipulation; }
+    #editorView { touch-action: manipulation; }
     /* Bracket & Tag Tracing — CM6's bracketMatching() extension drives BOTH
        of these through the exact same mechanism: JS {}/[]/() pairs directly,
        and HTML <tag></tag> pairs via lang-html's bracketMatchingHandle (which
@@ -1678,52 +1720,3 @@
     .diag-tile:hover, .diag-tile:active { background: var(--surface); }
     .diag-tile-l { font-size: 8px; font-weight: 800; letter-spacing: 0.5px; }
     .diag-tile-n { font-size: 15px; font-weight: 900; line-height: 1; }
-
-
-/* Android-first editing action strip. It stays reachable above the bottom
-   edge while leaving the existing floating utility dock untouched. */
-.mobile-edit-bar {
-    position: absolute;
-    z-index: 30;
-    left: 8px;
-    right: 66px;
-    bottom: max(8px, env(safe-area-inset-bottom));
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px;
-    overflow-x: auto;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-    scrollbar-width: none;
-    background: color-mix(in srgb, var(--panel) 94%, transparent);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    box-shadow: 0 4px 18px rgba(0,0,0,.35);
-    backdrop-filter: blur(12px);
-    -webkit-backdrop-filter: blur(12px);
-}
-.mobile-edit-bar::-webkit-scrollbar { display: none; }
-.mobile-edit-bar button {
-    flex: 0 0 auto;
-    min-width: 42px;
-    min-height: 42px;
-    padding: 0 11px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--text);
-    font: 600 13px/1 system-ui, sans-serif;
-    touch-action: manipulation;
-    -webkit-tap-highlight-color: transparent;
-}
-.mobile-edit-bar button:active { background: var(--accent); color: #fff; transform: scale(.97); }
-.mobile-edit-sep { flex: 0 0 1px; height: 25px; background: var(--border); margin: 0 2px; }
-@media (min-width: 900px) and (pointer: fine) { .mobile-edit-bar { display: none; } }
-@media (max-width: 420px) {
-    .mobile-edit-bar { left: 5px; right: 58px; gap: 4px; padding: 5px; }
-    .mobile-edit-bar button { min-width: 40px; min-height: 40px; padding: 0 9px; }
-}
-/* Keep the caret and last line clear of the floating editing strip. */
-#rawTerminal { padding-bottom: max(120px, 22vh); }
-.cm-content { padding-bottom: max(120px, 22vh) !important; }

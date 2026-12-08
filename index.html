@@ -159,6 +159,8 @@
             <button class="tool-btn" onclick="Nexus.UI.injectChar('\t')" title="Insert Tab" aria-label="Insert tab">→|</button>
             <button class="tool-btn" onclick="Nexus.tools.outdentLine()" title="Outdent Line" aria-label="Outdent line">|←</button>
             <button class="tool-btn" onclick="Nexus.tools.selectAll()" title="Select All" aria-label="Select all">⬚</button>
+            <button class="tool-btn" type="button" onclick="Nexus.MobileEdit.run('selectLine')" title="Select current line" aria-label="Select current line">LINE</button>
+            <button class="tool-btn" type="button" onclick="Nexus.MobileEdit.run('selectWord')" title="Select word at cursor" aria-label="Select word at cursor">WORD</button>
             <button class="tool-btn" onclick="document.execCommand('cut')" title="Cut" aria-label="Cut">✂️</button>
             <button class="tool-btn" onclick="document.execCommand('copy')" title="Copy" aria-label="Copy">⧉</button>
             <button class="tool-btn" onclick="Nexus.tools.clipboard('paste')" title="Paste" aria-label="Paste">📋</button>
@@ -289,19 +291,7 @@
         <textarea id="rawTerminal" style="position: relative; z-index: 1; background: transparent; width: 100%; height: 100%; touch-action: manipulation;" readonly inputmode="none" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" placeholder="VORTEX EMPTY. Load or create a new file."></textarea>
     </div>
     <div id="cm6Container" style="display: none; flex: 1; overflow: auto; background: var(--bg); font-family: monospace; font-size: 14px;"></div>
-    <div id="mobileEditBar" class="mobile-edit-bar" role="toolbar" aria-label="Mobile code editing tools">
-        <button type="button" onclick="Nexus.MobileEdit.run('undo')" aria-label="Undo" title="Undo">↶</button>
-        <button type="button" onclick="Nexus.MobileEdit.run('redo')" aria-label="Redo" title="Redo">↷</button>
-        <span class="mobile-edit-sep" aria-hidden="true"></span>
-        <button type="button" onclick="Nexus.MobileEdit.run('selectLine')" aria-label="Select current line" title="Select line">Line</button>
-        <button type="button" onclick="Nexus.MobileEdit.run('selectWord')" aria-label="Select word" title="Select word">Word</button>
-        <button type="button" onclick="Nexus.MobileEdit.run('duplicate')" aria-label="Duplicate selection or line" title="Duplicate">⧉</button>
-        <button type="button" onclick="Nexus.MobileEdit.run('deleteLine')" aria-label="Delete current line" title="Delete line">⌫</button>
-        <span class="mobile-edit-sep" aria-hidden="true"></span>
-        <button type="button" onclick="Nexus.MobileEdit.run('outdent')" aria-label="Outdent selection" title="Outdent">⇤</button>
-        <button type="button" onclick="Nexus.MobileEdit.run('indent')" aria-label="Indent selection" title="Indent">⇥</button>
-        <button type="button" onclick="Nexus.actions.toggleComment()" aria-label="Toggle comment" title="Toggle comment">//</button>
-    </div>
+
 
     <div id="utilityBar" class="floating-widget util-vertical util-docked">
         <div class="util-grip" onmousedown="Nexus.UI.scrubStart(event)" ontouchstart="Nexus.UI.scrubStart(event)" title="Tap to collapse/expand — press and drag to scroll fast" aria-label="Collapse or expand utility bar, or drag to scroll"></div>
@@ -558,9 +548,15 @@
                         <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.clearAuditor()" data-filter-ignore>CLEAR</button>
                     </span>
                 </div>
-                <div id="auditorReportBox" class="diag-report">
-                    Run a sweep, or tap a category above.
-                </div>
+                <section class="diag-results" aria-label="Diagnostic scan results">
+                    <div class="diag-results-head">
+                        <span>SCAN OUTPUT</span>
+                        <span class="diag-results-hint">Tap a finding with a line number to jump to it</span>
+                    </div>
+                    <div id="auditorReportBox" class="diag-report" role="log" aria-live="polite" aria-relevant="additions text" tabindex="0">
+                        <div class="diag-empty">Ready. Run a full sweep or choose a scan above.</div>
+                    </div>
+                </section>
 
                 <label style="display:flex; align-items:center; gap:8px; font-size:10px; opacity:0.75; margin-top:8px;">
                     <input type="checkbox" id="diagFilterToggle" onchange="Nexus.UI.toggleDiagFilter && Nexus.UI.toggleDiagFilter(this.checked)" style="width:15px; height:15px;">

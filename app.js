@@ -6766,73 +6766,7 @@ try {
     // file switch or reload.
     Nexus.editorCore.themeCompartment = new Compartment();
 
-    // Touchscreen-friendly editing shortcuts. These are intentionally
-    // implemented against CodeMirror's document model (not DOM text nodes),
-    // so they preserve undo history, selections, bookmarks and autosave.
-    const duplicateCurrentLine = (view) => {
-        const sel = view.state.selection.main;
-        const doc = view.state.doc;
-        const first = doc.lineAt(sel.from);
-        const last = doc.lineAt(sel.to > sel.from ? sel.to - 1 : sel.to);
-        const from = first.from;
-        const to = last.to;
-        const block = doc.sliceString(from, to);
-        const insertAt = to;
-        const insertion = (to < doc.length ? "\n" : "\n") + block;
-        view.dispatch({
-            changes: { from: insertAt, insert: insertion },
-            selection: { anchor: insertAt + insertion.length },
-            scrollIntoView: true
-        });
-        view.focus();
-        return true;
-    };
-    const moveCurrentLine = (view, direction) => {
-        const doc = view.state.doc;
-        const pos = view.state.selection.main.head;
-        const line = doc.lineAt(pos);
-        const otherNumber = line.number + direction;
-        if (otherNumber < 1 || otherNumber > doc.lines) return true;
-        const other = doc.line(otherNumber);
-        const from = Math.min(line.from, other.from);
-        const to = Math.max(line.to, other.to);
-        const first = doc.line(Math.min(line.number, otherNumber));
-        const second = doc.line(Math.max(line.number, otherNumber));
-        const replacement = direction < 0
-            ? second.text + "\n" + first.text
-            : second.text + "\n" + first.text;
-        const relative = Math.max(0, pos - line.from);
-        const newLineStart = direction < 0
-            ? from
-            : from + second.text.length + 1;
-        view.dispatch({
-            changes: { from, to, insert: replacement },
-            selection: { anchor: Math.min(from + replacement.length, newLineStart + relative) },
-            scrollIntoView: true
-        });
-        view.focus();
-        return true;
-    };
-    const deleteCurrentLine = (view) => {
-        const doc = view.state.doc;
-        const line = doc.lineAt(view.state.selection.main.head);
-        let from = line.from, to = line.to;
-        if (line.to < doc.length) to += 1;
-        else if (line.from > 0) from -= 1;
-        view.dispatch({ changes: { from, to, insert: "" }, selection: { anchor: from }, scrollIntoView: true });
-        view.focus();
-        return true;
-    };
-    const mobileEditingKeymap = keymap.of([
-        { key: "Mod-d", run: duplicateCurrentLine },
-        { key: "Alt-ArrowUp", run: view => moveCurrentLine(view, -1) },
-        { key: "Alt-ArrowDown", run: view => moveCurrentLine(view, 1) },
-        { key: "Mod-Shift-k", run: deleteCurrentLine },
-        { key: "Mod-\/", run: () => { if (Nexus.actions && Nexus.actions.toggleComment) Nexus.actions.toggleComment(); return true; } }
-    ]);
-
     Nexus.editorCore.currentExtensions = [
-       mobileEditingKeymap,
        basicSetup, 
        // FIX (unreliable Insert Tab): see the indentWithTab module-loading
        // comment above — basicSetup's defaultKeymap leaves Tab unbound on
@@ -13897,28 +13831,24 @@ toggleKeyboardRows() {
 
    if (Nexus.editorCore.isCM6 && Nexus.editorCore.view) {
        const view = Nexus.editorCore.view;
-       const selection = view.state.selection.main;
-       let from = selection.from;
-       let to = selection.to;
-       let insert = processed;
-       let caret = from + cursorOffset;
-
+       const pos = view.state.selection.main.head;
+       
        if (val === 'BACKSPACE') {
-           insert = '';
-           if (from === to && from > 0) from -= 1;
-           caret = from;
-       }
-       if (from !== to || insert !== '') {
+           if (pos > 0) {
+               view.dispatch({
+                   changes: { from: pos - 1, to: pos, insert: "" },
+                   selection: { anchor: pos - 1 }
+               });
+           }
+       } else {
            view.dispatch({
-               changes: { from, to, insert },
-               selection: { anchor: caret },
-               scrollIntoView: true
+               changes: { from: pos, insert: processed },
+               selection: { anchor: pos + cursorOffset }
            });
        }
-       view.focus();
+       
        Nexus.state.Vfs[Nexus.state.activeFile] = view.state.doc.toString();
-       clearTimeout(Nexus.editorCore._autosaveTimer);
-       Nexus.editorCore._autosaveTimer = setTimeout(() => Nexus.Vfs.save(), 250);
+       Nexus.Vfs.save();
        Nexus.history.record();
        return; 
    }
@@ -13927,10 +13857,7 @@ toggleKeyboardRows() {
    const end = ed.selectionEnd;
    
    if (val === 'BACKSPACE') {
-       if (start !== end) {
-           ed.value = ed.value.substring(0, start) + ed.value.substring(end);
-           ed.setSelectionRange(start, start);
-       } else if (start > 0) {
+       if (start === end && start > 0) {
            ed.value = ed.value.substring(0, start - 1) + ed.value.substring(end);
            ed.setSelectionRange(start - 1, start - 1);
        }
@@ -14721,9 +14648,9 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
            enter(nodeRef) {
                const propFn = nodeRef.type.prop(foldNodeProp);
                if (!propFn) return;
-               // node.node materializes the full SyntaxNode (with .parent
-               // walkable) from the lighter-weight NodeRef iterate() gives —
-               // needed for the depth walk below.
+               // node.node materializes the full SyntaxNode from the
+               // lighter-weight NodeRef iterate() gives, which is what the
+               // registered foldNodeProp function expects.
                const node = nodeRef.node;
                const range = propFn(node, view.state);
                if (!range || range.from >= range.to) return;
@@ -14732,26 +14659,34 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
                if (seen.has(key)) return;
                seen.add(key);
 
-               // Depth = how many ANCESTOR nodes (walking up via .parent)
-               // also have a foldable range of their own. This counts real
-               // nesting of fold points, not raw AST depth — a node buried
-               // under several non-foldable wrapper nodes (e.g. a bare
-               // ExpressionStatement) still correctly reads as depth 0 if
-               // nothing foldable actually encloses it.
-               let depth = 0;
-               let parent = node.parent;
-               while (parent) {
-                   const parentPropFn = parent.type.prop(foldNodeProp);
-                   if (parentPropFn) {
-                       const parentRange = parentPropFn(parent, view.state);
-                       if (parentRange && parentRange.from < parentRange.to) depth++;
-                   }
-                   parent = parent.parent;
-               }
-
-               ranges.push({ key, from: range.from, to: range.to, depth });
+               // Depth is computed from the actual fold ranges, not AST
+               // parent properties. Some language grammars put the foldable
+               // range on a descendant or expose several foldable nodes with
+               // non-foldable wrappers between them; walking parent props can
+               // therefore flatten genuinely nested ranges to depth zero.
+               // We assign depth in a sorted containment sweep below.
+               ranges.push({ key, from: range.from, to: range.to, depth: 0 });
            }
        });
+
+       // Calculate real range nesting in O(n log n). Sorting outer ranges
+       // before inner ranges lets the stack represent the current chain of
+       // containing fold regions. This avoids treating every block as the
+       // same layer (the failure mode that made Fold -1 act like Fold All).
+       ranges.sort((a, b) => a.from - b.from || b.to - a.to);
+       const parents = [];
+       for (const range of ranges) {
+           while (parents.length) {
+               const parent = parents[parents.length - 1];
+               const strictlyContains = parent.from <= range.from
+                   && parent.to >= range.to
+                   && (parent.from < range.from || parent.to > range.to);
+               if (strictlyContains) break;
+               parents.pop();
+           }
+           range.depth = parents.length;
+           parents.push(range);
+       }
 
        return ranges;
    },
@@ -15246,15 +15181,10 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
            // walk is finding real nesting (multiple depth values) or
            // collapsing everything into depth 0 (which would explain the
            // symptom precisely).
-           const depthCounts = {};
-           ranges.forEach(r => { depthCounts[r.depth] = (depthCounts[r.depth] || 0) + 1; });
-           console.log('[divIDE fold debug] total foldable ranges:', ranges.length, '| by depth:', depthCounts, '| already folded:', ranges.length - unfoldedRanges.length);
-
            if (unfoldedRanges.length === 0) return; // everything's already fully folded
 
            const deepestUnfoldedDepth = Math.max(...unfoldedRanges.map(r => r.depth));
            const toFold = unfoldedRanges.filter(r => r.depth === deepestUnfoldedDepth);
-           console.log('[divIDE fold debug] folding', toFold.length, 'range(s) at depth', deepestUnfoldedDepth);
 
            view.dispatch({
                effects: toFold.map(r => foldEffect.of({ from: r.from, to: r.to }))
@@ -15284,13 +15214,10 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
            const ranges = this._getFoldableRangesWithDepth(view)
                .filter(r => isFolded(r.from, r.to));
 
-           console.log('[divIDE fold debug] currently folded ranges:', ranges.length, '| depths:', ranges.map(r => r.depth));
-
            if (ranges.length === 0) return; // nothing folded to open
 
            const shallowestFoldedDepth = Math.min(...ranges.map(r => r.depth));
            const toUnfold = ranges.filter(r => r.depth === shallowestFoldedDepth);
-           console.log('[divIDE fold debug] unfolding', toUnfold.length, 'range(s) at depth', shallowestFoldedDepth);
 
            view.dispatch({
                effects: toUnfold.map(r => unfoldEffect.of({ from: r.from, to: r.to }))
@@ -18006,7 +17933,86 @@ injectSuggestion(codePayload) {
            location.href = url.toString();
        }
    } // Closes the "UI" object literal
-};// Closes the "window.Nexus" object literal
+};
+
+// Small, dependable selection helpers used by the main ribbon. They work
+// with either CodeMirror 6 or the native textarea fallback; the redundant
+// bottom mobile toolbar has been removed so these actions live beside the
+// other selection tools instead of duplicating the editor controls.
+Nexus.MobileEdit = {
+    run(action) {
+        const view = Nexus.editorCore && Nexus.editorCore.isCM6 && Nexus.editorCore.view;
+        const textarea = document.getElementById('rawTerminal');
+
+        if (view) {
+            const state = view.state;
+            const head = state.selection.main.head;
+            const line = state.doc.lineAt(head);
+            let from = head, to = head;
+
+            if (action === 'selectLine') {
+                from = line.from;
+                to = line.to;
+            } else if (action === 'selectWord') {
+                const text = line.text;
+                let offset = Math.max(0, Math.min(text.length, head - line.from));
+                const isWord = ch => /[A-Za-z0-9_$]/.test(ch || '');
+                if (!isWord(text[offset]) && offset > 0 && isWord(text[offset - 1])) offset--;
+                if (!isWord(text[offset])) {
+                    const next = text.slice(offset).search(/[A-Za-z0-9_$]/);
+                    if (next >= 0) offset += next;
+                }
+                if (isWord(text[offset])) {
+                    let left = offset, right = offset;
+                    while (left > 0 && isWord(text[left - 1])) left--;
+                    while (right < text.length && isWord(text[right])) right++;
+                    from = line.from + left;
+                    to = line.from + right;
+                } else {
+                    return; // no word at or near the cursor
+                }
+            } else {
+                return;
+            }
+
+            view.dispatch({ selection: { anchor: from, head: to }, scrollIntoView: true });
+            view.focus();
+            return;
+        }
+
+        if (!textarea || textarea.disabled || textarea.readOnly) return;
+        const value = textarea.value || '';
+        const caret = textarea.selectionStart || 0;
+        const lineStart = value.lastIndexOf('\n', Math.max(0, caret - 1)) + 1;
+        let lineEnd = value.indexOf('\n', caret);
+        if (lineEnd < 0) lineEnd = value.length;
+        let from = lineStart, to = lineEnd;
+
+        if (action === 'selectWord') {
+            const isWord = ch => /[A-Za-z0-9_$]/.test(ch || '');
+            let pos = Math.max(lineStart, Math.min(lineEnd, caret));
+            if (!isWord(value[pos]) && pos > lineStart && isWord(value[pos - 1])) pos--;
+            if (!isWord(value[pos])) {
+                const next = value.slice(pos, lineEnd).search(/[A-Za-z0-9_$]/);
+                if (next >= 0) pos += next;
+            }
+            if (isWord(value[pos])) {
+                from = pos; to = pos;
+                while (from > lineStart && isWord(value[from - 1])) from--;
+                while (to < lineEnd && isWord(value[to])) to++;
+            } else {
+                return; // no word at or near the cursor
+            }
+        } else if (action !== 'selectLine') {
+            return;
+        }
+
+        textarea.focus();
+        textarea.setSelectionRange(from, to);
+    }
+};
+
+// Closes the "window.Nexus" object literal
 
 /* --- GLOBAL LISTENERS & ENGINE HOOKS --- */
 
@@ -18195,78 +18201,6 @@ editor.onkeydown = (e) => {
        return;
    } 
 
-   // Keep the basic textarea engine useful with a hardware keyboard too.
-   // The same shortcuts are provided by the CM6 keymap, but this engine is
-   // still the default on many installs and must not be second-class.
-   const mod = e.ctrlKey || e.metaKey;
-   if (!editor.hasAttribute('readonly') && mod && e.key.toLowerCase() === 'd') {
-       e.preventDefault();
-       const start = editor.selectionStart;
-       const value = editor.value;
-       const lineStart = value.lastIndexOf('\n', start - 1) + 1;
-       let lineEnd = value.indexOf('\n', start);
-       if (lineEnd < 0) lineEnd = value.length;
-       const line = value.slice(lineStart, lineEnd);
-       const insertion = '\n' + line;
-       editor.value = value.slice(0, lineEnd) + insertion + value.slice(lineEnd);
-       const next = start + insertion.length;
-       editor.setSelectionRange(next, next);
-       editor.dispatchEvent(new Event('input', { bubbles: true }));
-       return;
-   }
-   if (!editor.hasAttribute('readonly') && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
-       e.preventDefault();
-       const value = editor.value;
-       const pos = editor.selectionStart;
-       const lineStart = value.lastIndexOf('\n', pos - 1) + 1;
-       let lineEnd = value.indexOf('\n', pos);
-       if (lineEnd < 0) lineEnd = value.length;
-       const isUp = e.key === 'ArrowUp';
-       if (isUp && lineStart > 0) {
-           const prevStart = value.lastIndexOf('\n', lineStart - 2) + 1;
-           const prevText = value.slice(prevStart, lineStart - 1);
-           const currentText = value.slice(lineStart, lineEnd);
-           const replacement = currentText + '\n' + prevText;
-           const nextValue = value.slice(0, prevStart) + replacement + value.slice(lineEnd);
-           const nextPos = prevStart + Math.min(pos - lineStart, currentText.length);
-           editor.value = nextValue;
-           editor.setSelectionRange(nextPos, nextPos);
-       } else if (!isUp && lineEnd < value.length) {
-           const nextEnd = value.indexOf('\n', lineEnd + 1);
-           const actualNextEnd = nextEnd < 0 ? value.length : nextEnd;
-           const nextText = value.slice(lineEnd + 1, actualNextEnd);
-           const currentText = value.slice(lineStart, lineEnd);
-           const replacement = nextText + '\n' + currentText;
-           const nextValue = value.slice(0, lineStart) + replacement + value.slice(actualNextEnd);
-           const nextPos = lineStart + nextText.length + 1 + Math.min(pos - lineStart, currentText.length);
-           editor.value = nextValue;
-           editor.setSelectionRange(nextPos, nextPos);
-       }
-       editor.dispatchEvent(new Event('input', { bubbles: true }));
-       return;
-   }
-   if (!editor.hasAttribute('readonly') && mod && e.shiftKey && e.key.toLowerCase() === 'k') {
-       e.preventDefault();
-       const value = editor.value;
-       const pos = editor.selectionStart;
-       const lineStart = value.lastIndexOf('\n', pos - 1) + 1;
-       let lineEnd = value.indexOf('\n', pos);
-       if (lineEnd < 0) lineEnd = value.length;
-       let from = lineStart, to = lineEnd;
-       if (to < value.length) to += 1;
-       else if (from > 0) from -= 1;
-       editor.value = value.slice(0, from) + value.slice(to);
-       editor.setSelectionRange(from, from);
-       editor.dispatchEvent(new Event('input', { bubbles: true }));
-       return;
-   }
-   if (!editor.hasAttribute('readonly') && mod && e.key === '/') {
-       e.preventDefault();
-       Nexus.actions.toggleComment();
-       editor.dispatchEvent(new Event('input', { bubbles: true }));
-       return;
-   }
-
    // Auto-closing brackets/quotes — CM6 mode already has this via its
    // basicSetup bundle (closeBrackets() ships in it by default); vanilla
    // mode had nothing, making it a strictly worse typing experience for
@@ -18313,106 +18247,6 @@ document.addEventListener('selectionchange', () => {
 if (!window.Nexus) window.Nexus = {};
 // insertText and moveCursor are attached below as the real implementation.
 Nexus.actions = {};
-
-// Touch-first editing commands shared by the CodeMirror and textarea engines.
-// These are deliberately document-model operations: no DOM scraping, and
-// every text mutation is routed through the active editor's normal change path.
-Nexus.MobileEdit = {
-    _surface() {
-        if (Nexus.editorCore && Nexus.editorCore.isCM6 && Nexus.editorCore.view) {
-            const view = Nexus.editorCore.view;
-            const sel = view.state.selection.main;
-            return { kind: 'cm', view, from: sel.from, to: sel.to, text: view.state.doc.toString() };
-        }
-        const ed = document.getElementById('rawTerminal');
-        if (!ed || ed.hasAttribute('readonly')) return null;
-        return { kind: 'ta', ed, from: ed.selectionStart, to: ed.selectionEnd, text: ed.value };
-    },
-    _focus(surface) {
-        if (surface.kind === 'cm') surface.view.focus();
-        else surface.ed.focus();
-    },
-    _replace(surface, from, to, insert, selectFrom, selectTo) {
-        if (surface.kind === 'cm') {
-            const anchor = selectFrom == null ? from + insert.length : selectFrom;
-            const head = selectTo == null ? anchor : selectTo;
-            surface.view.dispatch({
-                changes: { from, to, insert },
-                selection: { anchor, head },
-                scrollIntoView: true
-            });
-            surface.view.focus();
-        } else {
-            if (typeof Nexus.history?.record === 'function') Nexus.history.record();
-            const next = surface.text.slice(0, from) + insert + surface.text.slice(to);
-            surface.ed.value = next;
-            const a = selectFrom == null ? from + insert.length : selectFrom;
-            const b = selectTo == null ? a : selectTo;
-            surface.ed.setSelectionRange(a, b);
-            surface.ed.dispatchEvent(new Event('input', { bubbles: true }));
-            surface.ed.focus();
-        }
-    },
-    _lineRange(surface) {
-        const pos = surface.to;
-        const start = surface.text.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
-        let end = surface.text.indexOf('\n', pos);
-        if (end < 0) end = surface.text.length;
-        return { start, end };
-    },
-    run(action) {
-        if (action === 'undo') return Nexus.history.undo();
-        if (action === 'redo') return Nexus.history.redo();
-        const s = this._surface();
-        if (!s || !Nexus.state.activeFile) return;
-        const range = this._lineRange(s);
-        if (action === 'selectLine') {
-            if (s.kind === 'cm') s.view.dispatch({ selection: { anchor: range.start, head: range.end }, scrollIntoView: true });
-            else s.ed.setSelectionRange(range.start, range.end);
-            this._focus(s); return;
-        }
-        if (action === 'selectWord') {
-            let a = s.from, b = s.to;
-            if (a === b) {
-                while (a > 0 && /[\w$]/.test(s.text[a - 1])) a--;
-                while (b < s.text.length && /[\w$]/.test(s.text[b])) b++;
-            }
-            if (a === b) return;
-            if (s.kind === 'cm') s.view.dispatch({ selection: { anchor: a, head: b }, scrollIntoView: true });
-            else s.ed.setSelectionRange(a, b);
-            this._focus(s); return;
-        }
-        if (action === 'duplicate') {
-            if (s.from !== s.to) {
-                const selected = s.text.slice(s.from, s.to);
-                this._replace(s, s.to, s.to, selected, s.to, s.to + selected.length);
-            } else {
-                const endWithBreak = range.end < s.text.length ? range.end + 1 : range.end;
-                const line = s.text.slice(range.start, endWithBreak);
-                this._replace(s, endWithBreak, endWithBreak, line, endWithBreak, endWithBreak + line.length);
-            }
-            return;
-        }
-        if (action === 'deleteLine') {
-            let a = range.start, b = range.end;
-            if (b < s.text.length) b++; else if (a > 0) a--;
-            this._replace(s, a, b, '', a, a); return;
-        }
-        if (action === 'indent' || action === 'outdent') {
-            // Apply to all touched lines, not just the text between selection
-            // endpoints. Keep the resulting selection over the transformed block.
-            const a = s.from === s.to ? range.start : s.text.lastIndexOf('\n', Math.max(0, s.from - 1)) + 1;
-            let b = s.to === s.from ? range.end : s.text.indexOf('\n', s.to);
-            if (b < 0) b = s.text.length;
-            const block = s.text.slice(a, b);
-            const unit = ' '.repeat(Math.max(1, Math.min(8, Number(Nexus.state.prefs?.tabWidth) || 2)));
-            let changed;
-            if (action === 'indent') changed = block.split('\n').map(line => unit + line).join('\n');
-            else changed = block.split('\n').map(line => line.startsWith('\t') ? line.slice(1) : line.replace(/^ {1,8}/, m => m.slice(Math.min(m.length, unit.length)))).join('\n');
-            this._replace(s, a, b, changed, a, a + changed.length);
-        }
-    }
-};
 
 // (Removed: a third, redundant .dpad-arrow click listener used to live here.
 // It checked for a Nexus.DpadEngine.move() method that was never defined
