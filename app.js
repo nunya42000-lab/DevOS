@@ -15344,26 +15344,25 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
        if (!panel) return;
        const rawQuery = (query || '').trim();
        const q = rawQuery.toLowerCase();
-       const sections = panel.querySelectorAll('details[data-tools]');
+       const sections = panel.querySelectorAll('[data-tools]');
        let shown = 0;
+       const tabHits = { diagnostics: 0, code: 0, project: 0 };
 
        sections.forEach(sec => {
            const tools = Array.from(sec.querySelectorAll('button:not([data-filter-ignore])'));
+           const detailsTitle = sec.querySelector(':scope > summary')?.textContent || '';
+           const sectionTitle = (detailsTitle || sec.querySelector(':scope > .diag-main-heading')?.textContent || '').trim().toLowerCase();
            if (!q) {
                sec.style.display = '';
                tools.forEach(button => { button.style.display = ''; });
-               if (sec.dataset.wasOpen !== undefined) {
+               if (sec.tagName === 'DETAILS' && sec.dataset.wasOpen !== undefined) {
                    sec.open = sec.dataset.wasOpen === 'true';
                    delete sec.dataset.wasOpen;
                }
                return;
            }
 
-           // Remember the user's accordion state once, then temporarily open
-           // sections containing matches. Clearing the search restores it.
-           if (sec.dataset.wasOpen === undefined) sec.dataset.wasOpen = String(sec.open);
-
-           const sectionTitle = (sec.querySelector(':scope > summary')?.textContent || '').trim().toLowerCase();
+           if (sec.tagName === 'DETAILS' && sec.dataset.wasOpen === undefined) sec.dataset.wasOpen = String(sec.open);
            const titleMatches = sectionTitle.includes(q);
            let hits = 0;
            tools.forEach(button => {
@@ -15373,10 +15372,19 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
                if (match) hits++;
            });
            sec.style.display = hits ? '' : 'none';
-           if (hits) sec.open = true;
+           if (hits && sec.tagName === 'DETAILS') sec.open = true;
+           if (hits) {
+               const tabPanel = sec.closest('.tool-tab-panel');
+               const tab = tabPanel && tabPanel.id === 'toolPanelCode' ? 'code' : tabPanel && tabPanel.id === 'toolPanelProject' ? 'project' : 'diagnostics';
+               tabHits[tab] += hits;
+           }
            shown += hits;
        });
 
+       if (q) {
+           const bestTab = Object.keys(tabHits).sort((a, b) => tabHits[b] - tabHits[a])[0];
+           if (tabHits[bestTab]) this.setToolTab(bestTab);
+       }
        const count = document.getElementById('toolFilterCount');
        if (count) {
            count.textContent = q
@@ -16700,6 +16708,28 @@ initInfiniteRibbon() {
            this.setEditMode(currentlyFull ? 'util' : 'full');
        },
 
+       setToolTab(tab) {
+           const allowed = ['diagnostics', 'code', 'project'];
+           if (!allowed.includes(tab)) tab = 'diagnostics';
+           const panel = document.getElementById('panelRight');
+           if (!panel) return;
+           allowed.forEach(name => {
+               const button = document.getElementById('toolTab' + name.charAt(0).toUpperCase() + name.slice(1));
+               const content = document.getElementById('toolPanel' + name.charAt(0).toUpperCase() + name.slice(1));
+               const active = name === tab;
+               if (button) {
+                   button.classList.toggle('active', active);
+                   button.setAttribute('aria-selected', String(active));
+                   button.tabIndex = active ? 0 : -1;
+               }
+               if (content) {
+                   content.hidden = !active;
+                   content.classList.toggle('active', active);
+               }
+           });
+           panel.dataset.activeToolTab = tab;
+       },
+
        toggleSidebar(s) { 
            const id = s === 'left' ? 'panelLeft' : 'panelRight';
            // panel-right and panel-terminal both render as full-width,
@@ -16717,6 +16747,7 @@ initInfiniteRibbon() {
                const toolSearch = document.getElementById('toolFilter');
                if (toolSearch) toolSearch.value = '';
                this.filterTools('');
+               this.setToolTab('diagnostics');
                // Re-apply the relevant-tools filter every time the
                // diagnostics panel opens, since the active file may have
                // changed since it was last open — without this, switching

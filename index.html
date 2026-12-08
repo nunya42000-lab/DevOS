@@ -509,7 +509,7 @@
          Typing two letters beats scrolling every time. -->
     <div style="padding:10px 10px 0; flex-shrink:0;">
         <div style="position:relative;">
-            <input type="text" id="toolFilter" class="sleek-input" placeholder="Filter tools…"
+            <input type="text" id="toolFilter" class="sleek-input" placeholder="Search tools across tabs…"
                    autocomplete="off" autocapitalize="off" spellcheck="false"
                    oninput="Nexus.UI.filterTools(this.value)"
                    onkeydown="if(event.key==='Escape'){event.preventDefault();Nexus.UI.clearToolFilter();}"
@@ -522,9 +522,19 @@
 
     <div class="p-body" style="padding: 10px; display: flex; flex-direction: column; gap: 8px;">
 
+        <nav class="tool-tab-bar" role="tablist" aria-label="Tool categories">
+            <button type="button" class="tool-tab active" id="toolTabDiagnostics" role="tab" aria-selected="true" aria-controls="toolPanelDiagnostics" onclick="Nexus.UI.setToolTab('diagnostics')">🩺 Diagnostics</button>
+            <button type="button" class="tool-tab" id="toolTabCode" role="tab" aria-selected="false" aria-controls="toolPanelCode" onclick="Nexus.UI.setToolTab('code')">⌨️ Code</button>
+            <button type="button" class="tool-tab" id="toolTabProject" role="tab" aria-selected="false" aria-controls="toolPanelProject" onclick="Nexus.UI.setToolTab('project')">🧰 Project</button>
+        </nav>
+        <div id="toolPanelDiagnostics" class="tool-tab-panel active" role="tabpanel" aria-labelledby="toolTabDiagnostics">
+
         <!-- ============ 1. CHECK — what's wrong with this? ============ -->
-        <details class="diag-section" open data-tools>
-            <summary>Check<span class="diag-badge" id="diagBadgeCore">0</span></summary>
+        <section class="diag-section diag-main-section" data-tools data-tool-tab="diagnostics">
+            <div class="diag-main-heading">
+                <div><strong>DIAGNOSTICS</strong><small>Scan the project, inspect findings, and run focused checks.</small></div>
+                <span class="diag-badge show" id="diagBadgeCore">0</span>
+            </div>
             <div class="diag-body">
                 <button class="tool-btn btn-accent" style="width:100%; padding:14px; font-weight:900; letter-spacing:0.5px;" onclick="Nexus.auditor.runFullSweep()">🔍 RUN FULL SWEEP</button>
                 <button class="tool-btn" style="width:100%; padding:10px; margin-top:6px; font-weight:800;" onclick="Nexus.auditor.runDiagnosticSelfTests()">🧪 TEST DIAGNOSTIC SCANNERS</button>
@@ -577,8 +587,10 @@
                     Dim tools that do not match the open file
                 </label>
             </div>
-        </details>
+        </section>
+        </div><!-- /toolPanelDiagnostics -->
 
+        <div id="toolPanelCode" class="tool-tab-panel" role="tabpanel" aria-labelledby="toolTabCode" hidden>
         <!-- ============ 2. UNDERSTAND — how does this fit together? ==== -->
         <details class="diag-section" data-tools>
             <summary>Understand</summary>
@@ -703,7 +715,9 @@
                 </div>
             </div>
         </details>
+        </div><!-- /toolPanelCode -->
 
+        <div id="toolPanelProject" class="tool-tab-panel" role="tabpanel" aria-labelledby="toolTabProject" hidden>
         <!-- ============ 5. PROJECT — across many files =============== -->
         <details class="diag-section" data-tools>
             <summary>Whole project</summary>
@@ -754,6 +768,7 @@
                 <div id="diagOut" class="mini-console" style="min-height:100px; max-height:45vh; overflow-y:auto; overflow-x:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">[System Standby]</div>
             </div>
         </details>
+        </div><!-- /toolPanelProject -->
 
         <div id="utilMirrorContainer"></div>
     </div>
