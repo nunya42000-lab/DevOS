@@ -655,6 +655,114 @@
         font-family: monospace; 
         -webkit-overflow-scrolling: touch; 
     }
+
+    /* Diagnostics Hub: give the flex child a real scroll viewport. Without
+       min-height:0, the browser's automatic min-content size can force the
+       long tool list to expand beyond the fixed phone-height panel. */
+    #panelRight {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        height: 100%;
+        height: 100dvh;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        overflow: hidden;
+    }
+    #panelRight > .p-head {
+        flex: 0 0 auto;
+        min-height: 52px;
+        padding: 10px 14px;
+    }
+    #panelRight > .p-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        min-width: 0;
+        width: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 10px;
+        gap: 8px;
+    }
+    #panelRight .diag-section,
+    #panelRight .diag-body,
+    #panelRight .diag-body > * {
+        min-width: 0;
+        max-width: 100%;
+    }
+    #panelRight .diag-section > summary {
+        min-height: 48px;
+        padding: 12px 14px;
+        font-size: 12px;
+        touch-action: manipulation;
+    }
+    #panelRight .diag-body {
+        overflow-wrap: anywhere;
+    }
+    #panelRight .diag-body .grid-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+    }
+    #panelRight .diag-body .tool-btn {
+        min-width: 0;
+        min-height: 44px;
+        padding: 9px 8px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.25;
+        touch-action: manipulation;
+    }
+    #panelRight .diag-tile {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 100%;
+        min-width: 0;
+        min-height: 58px;
+        margin: 0;
+        padding: 8px 3px;
+        color: var(--text);
+        font: inherit;
+        touch-action: manipulation;
+    }
+    #panelRight .diag-report {
+        min-height: 120px;
+        max-height: min(42vh, 360px);
+        overflow: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        background: #0f1218;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        overflow-wrap: anywhere;
+    }
+    #panelRight #toolFilter {
+        min-height: 44px;
+        font-size: 16px !important; /* prevents Android Chrome auto-zoom on focus */
+    }
+    #panelRight #diagFilterToggle {
+        width: 20px !important;
+        height: 20px !important;
+        flex: 0 0 20px;
+        accent-color: var(--accent);
+    }
+    #panelRight label:has(#diagFilterToggle) {
+        min-height: 44px;
+        line-height: 1.35;
+        padding: 5px 2px;
+        touch-action: manipulation;
+    }
+    @media (max-width: 380px) {
+        #panelRight .diag-body .grid-2 { gap: 5px; }
+        #panelRight .diag-body .tool-btn { font-size: 11px; }
+        #panelRight .diag-tile-l { font-size: 9px; }
+    }
+    @media (min-width: 700px) {
+        #panelRight { width: min(620px, 92vw); left: auto; }
+        #panelRight > .p-body { padding: 14px; }
+        #panelRight .diag-body .grid-2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
     .section-label { 
         font-size: 10px; 
         opacity: 0.5; 
@@ -1433,10 +1541,15 @@
     max-height: 50vh; overflow-y: auto; margin-top: 15px; display: flex; flex-direction: column; gap: 8px;
     }
     /* CodeMirror 6 Strict Dimensions */
-    #cm6Container { touch-action: manipulation; }
-    .cm-editor { height: 100%; width: 100%; font-family: monospace; font-size: 14px; touch-action: manipulation; }
-    .cm-scroller { overflow: auto; touch-action: manipulation; }
-    #editorView { touch-action: manipulation; }
+    #cm6Container { touch-action: pan-x pan-y; min-width: 0; min-height: 0; }
+    .cm-editor { height: 100%; width: 100%; min-width: 0; font-family: monospace; font-size: 14px; touch-action: pan-x pan-y; }
+    .cm-scroller { overflow: auto; touch-action: pan-x pan-y; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; scrollbar-gutter: stable; }
+    .cm-content { min-height: 100%; padding: 12px 10px max(30vh, 180px); caret-color: var(--accent); -webkit-user-select: text; user-select: text; }
+    .cm-line { padding: 0 2px; }
+    .cm-selectionBackground { border-radius: 2px; }
+    .cm-cursor, .cm-dropCursor { border-left-width: 2px; }
+    #rawTerminal { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; caret-color: var(--accent); overscroll-behavior: contain; }
+    #editorView { touch-action: pan-x pan-y; min-width: 0; min-height: 0; }
     /* Bracket & Tag Tracing — CM6's bracketMatching() extension drives BOTH
        of these through the exact same mechanism: JS {}/[]/() pairs directly,
        and HTML <tag></tag> pairs via lang-html's bracketMatchingHandle (which
@@ -1565,3 +1678,52 @@
     .diag-tile:hover, .diag-tile:active { background: var(--surface); }
     .diag-tile-l { font-size: 8px; font-weight: 800; letter-spacing: 0.5px; }
     .diag-tile-n { font-size: 15px; font-weight: 900; line-height: 1; }
+
+
+/* Android-first editing action strip. It stays reachable above the bottom
+   edge while leaving the existing floating utility dock untouched. */
+.mobile-edit-bar {
+    position: absolute;
+    z-index: 30;
+    left: 8px;
+    right: 66px;
+    bottom: max(8px, env(safe-area-inset-bottom));
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    background: color-mix(in srgb, var(--panel) 94%, transparent);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: 0 4px 18px rgba(0,0,0,.35);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+}
+.mobile-edit-bar::-webkit-scrollbar { display: none; }
+.mobile-edit-bar button {
+    flex: 0 0 auto;
+    min-width: 42px;
+    min-height: 42px;
+    padding: 0 11px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: 600 13px/1 system-ui, sans-serif;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+}
+.mobile-edit-bar button:active { background: var(--accent); color: #fff; transform: scale(.97); }
+.mobile-edit-sep { flex: 0 0 1px; height: 25px; background: var(--border); margin: 0 2px; }
+@media (min-width: 900px) and (pointer: fine) { .mobile-edit-bar { display: none; } }
+@media (max-width: 420px) {
+    .mobile-edit-bar { left: 5px; right: 58px; gap: 4px; padding: 5px; }
+    .mobile-edit-bar button { min-width: 40px; min-height: 40px; padding: 0 9px; }
+}
+/* Keep the caret and last line clear of the floating editing strip. */
+#rawTerminal { padding-bottom: max(120px, 22vh); }
+.cm-content { padding-bottom: max(120px, 22vh) !important; }

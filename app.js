@@ -6766,7 +6766,73 @@ try {
     // file switch or reload.
     Nexus.editorCore.themeCompartment = new Compartment();
 
+    // Touchscreen-friendly editing shortcuts. These are intentionally
+    // implemented against CodeMirror's document model (not DOM text nodes),
+    // so they preserve undo history, selections, bookmarks and autosave.
+    const duplicateCurrentLine = (view) => {
+        const sel = view.state.selection.main;
+        const doc = view.state.doc;
+        const first = doc.lineAt(sel.from);
+        const last = doc.lineAt(sel.to > sel.from ? sel.to - 1 : sel.to);
+        const from = first.from;
+        const to = last.to;
+        const block = doc.sliceString(from, to);
+        const insertAt = to;
+        const insertion = (to < doc.length ? "\n" : "\n") + block;
+        view.dispatch({
+            changes: { from: insertAt, insert: insertion },
+            selection: { anchor: insertAt + insertion.length },
+            scrollIntoView: true
+        });
+        view.focus();
+        return true;
+    };
+    const moveCurrentLine = (view, direction) => {
+        const doc = view.state.doc;
+        const pos = view.state.selection.main.head;
+        const line = doc.lineAt(pos);
+        const otherNumber = line.number + direction;
+        if (otherNumber < 1 || otherNumber > doc.lines) return true;
+        const other = doc.line(otherNumber);
+        const from = Math.min(line.from, other.from);
+        const to = Math.max(line.to, other.to);
+        const first = doc.line(Math.min(line.number, otherNumber));
+        const second = doc.line(Math.max(line.number, otherNumber));
+        const replacement = direction < 0
+            ? second.text + "\n" + first.text
+            : second.text + "\n" + first.text;
+        const relative = Math.max(0, pos - line.from);
+        const newLineStart = direction < 0
+            ? from
+            : from + second.text.length + 1;
+        view.dispatch({
+            changes: { from, to, insert: replacement },
+            selection: { anchor: Math.min(from + replacement.length, newLineStart + relative) },
+            scrollIntoView: true
+        });
+        view.focus();
+        return true;
+    };
+    const deleteCurrentLine = (view) => {
+        const doc = view.state.doc;
+        const line = doc.lineAt(view.state.selection.main.head);
+        let from = line.from, to = line.to;
+        if (line.to < doc.length) to += 1;
+        else if (line.from > 0) from -= 1;
+        view.dispatch({ changes: { from, to, insert: "" }, selection: { anchor: from }, scrollIntoView: true });
+        view.focus();
+        return true;
+    };
+    const mobileEditingKeymap = keymap.of([
+        { key: "Mod-d", run: duplicateCurrentLine },
+        { key: "Alt-ArrowUp", run: view => moveCurrentLine(view, -1) },
+        { key: "Alt-ArrowDown", run: view => moveCurrentLine(view, 1) },
+        { key: "Mod-Shift-k", run: deleteCurrentLine },
+        { key: "Mod-\/", run: () => { if (Nexus.actions && Nexus.actions.toggleComment) Nexus.actions.toggleComment(); return true; } }
+    ]);
+
     Nexus.editorCore.currentExtensions = [
+       mobileEditingKeymap,
        basicSetup, 
        // FIX (unreliable Insert Tab): see the indentWithTab module-loading
        // comment above — basicSetup's defaultKeymap leaves Tab unbound on
@@ -13831,24 +13897,28 @@ toggleKeyboardRows() {
 
    if (Nexus.editorCore.isCM6 && Nexus.editorCore.view) {
        const view = Nexus.editorCore.view;
-       const pos = view.state.selection.main.head;
-       
+       const selection = view.state.selection.main;
+       let from = selection.from;
+       let to = selection.to;
+       let insert = processed;
+       let caret = from + cursorOffset;
+
        if (val === 'BACKSPACE') {
-           if (pos > 0) {
-               view.dispatch({
-                   changes: { from: pos - 1, to: pos, insert: "" },
-                   selection: { anchor: pos - 1 }
-               });
-           }
-       } else {
+           insert = '';
+           if (from === to && from > 0) from -= 1;
+           caret = from;
+       }
+       if (from !== to || insert !== '') {
            view.dispatch({
-               changes: { from: pos, insert: processed },
-               selection: { anchor: pos + cursorOffset }
+               changes: { from, to, insert },
+               selection: { anchor: caret },
+               scrollIntoView: true
            });
        }
-       
+       view.focus();
        Nexus.state.Vfs[Nexus.state.activeFile] = view.state.doc.toString();
-       Nexus.Vfs.save();
+       clearTimeout(Nexus.editorCore._autosaveTimer);
+       Nexus.editorCore._autosaveTimer = setTimeout(() => Nexus.Vfs.save(), 250);
        Nexus.history.record();
        return; 
    }
@@ -13857,7 +13927,10 @@ toggleKeyboardRows() {
    const end = ed.selectionEnd;
    
    if (val === 'BACKSPACE') {
-       if (start === end && start > 0) {
+       if (start !== end) {
+           ed.value = ed.value.substring(0, start) + ed.value.substring(end);
+           ed.setSelectionRange(start, start);
+       } else if (start > 0) {
            ed.value = ed.value.substring(0, start - 1) + ed.value.substring(end);
            ed.setSelectionRange(start - 1, start - 1);
        }
@@ -14837,34 +14910,34 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
    filterTools(query) {
        const panel = document.getElementById('panelRight');
        if (!panel) return;
-       const q = (query || '').trim().toLowerCase();
+       const rawQuery = (query || '').trim();
+       const q = rawQuery.toLowerCase();
        const sections = panel.querySelectorAll('details[data-tools]');
        let shown = 0;
 
        sections.forEach(sec => {
+           const tools = Array.from(sec.querySelectorAll('button:not([data-filter-ignore])'));
            if (!q) {
-               // Restore the resting state: everything visible, every
-               // button visible, and only the first section expanded.
                sec.style.display = '';
-               sec.querySelectorAll('button').forEach(b => { b.style.display = ''; });
+               tools.forEach(button => { button.style.display = ''; });
                if (sec.dataset.wasOpen !== undefined) {
                    sec.open = sec.dataset.wasOpen === 'true';
                    delete sec.dataset.wasOpen;
                }
                return;
            }
-           // Remember the user's own open/closed choice the first time a
-           // filter runs, so clearing the box restores it rather than
-           // leaving every section expanded.
+
+           // Remember the user's accordion state once, then temporarily open
+           // sections containing matches. Clearing the search restores it.
            if (sec.dataset.wasOpen === undefined) sec.dataset.wasOpen = String(sec.open);
 
+           const sectionTitle = (sec.querySelector(':scope > summary')?.textContent || '').trim().toLowerCase();
+           const titleMatches = sectionTitle.includes(q);
            let hits = 0;
-           sec.querySelectorAll('button').forEach(b => {
-               // Skip the small COPY/CLEAR controls; they're chrome, not tools.
-               const text = (b.innerText || b.textContent || '').trim().toLowerCase();
-               if (!text || text.length > 60) return;
-               const match = text.includes(q);
-               b.style.display = match ? '' : 'none';
+           tools.forEach(button => {
+               const label = (button.innerText || button.textContent || '').trim().toLowerCase();
+               const match = titleMatches || label.includes(q);
+               button.style.display = match ? '' : 'none';
                if (match) hits++;
            });
            sec.style.display = hits ? '' : 'none';
@@ -14874,8 +14947,8 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
 
        const count = document.getElementById('toolFilterCount');
        if (count) {
-           count.innerText = q
-               ? (shown ? `${shown} tool${shown === 1 ? '' : 's'} match "${query.trim()}"` : `No tools match "${query.trim()}"`)
+           count.textContent = q
+               ? (shown ? `${shown} matching tool${shown === 1 ? '' : 's'}` : `No tools match “${rawQuery}”`)
                : '';
        }
    },
@@ -18122,6 +18195,78 @@ editor.onkeydown = (e) => {
        return;
    } 
 
+   // Keep the basic textarea engine useful with a hardware keyboard too.
+   // The same shortcuts are provided by the CM6 keymap, but this engine is
+   // still the default on many installs and must not be second-class.
+   const mod = e.ctrlKey || e.metaKey;
+   if (!editor.hasAttribute('readonly') && mod && e.key.toLowerCase() === 'd') {
+       e.preventDefault();
+       const start = editor.selectionStart;
+       const value = editor.value;
+       const lineStart = value.lastIndexOf('\n', start - 1) + 1;
+       let lineEnd = value.indexOf('\n', start);
+       if (lineEnd < 0) lineEnd = value.length;
+       const line = value.slice(lineStart, lineEnd);
+       const insertion = '\n' + line;
+       editor.value = value.slice(0, lineEnd) + insertion + value.slice(lineEnd);
+       const next = start + insertion.length;
+       editor.setSelectionRange(next, next);
+       editor.dispatchEvent(new Event('input', { bubbles: true }));
+       return;
+   }
+   if (!editor.hasAttribute('readonly') && e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) {
+       e.preventDefault();
+       const value = editor.value;
+       const pos = editor.selectionStart;
+       const lineStart = value.lastIndexOf('\n', pos - 1) + 1;
+       let lineEnd = value.indexOf('\n', pos);
+       if (lineEnd < 0) lineEnd = value.length;
+       const isUp = e.key === 'ArrowUp';
+       if (isUp && lineStart > 0) {
+           const prevStart = value.lastIndexOf('\n', lineStart - 2) + 1;
+           const prevText = value.slice(prevStart, lineStart - 1);
+           const currentText = value.slice(lineStart, lineEnd);
+           const replacement = currentText + '\n' + prevText;
+           const nextValue = value.slice(0, prevStart) + replacement + value.slice(lineEnd);
+           const nextPos = prevStart + Math.min(pos - lineStart, currentText.length);
+           editor.value = nextValue;
+           editor.setSelectionRange(nextPos, nextPos);
+       } else if (!isUp && lineEnd < value.length) {
+           const nextEnd = value.indexOf('\n', lineEnd + 1);
+           const actualNextEnd = nextEnd < 0 ? value.length : nextEnd;
+           const nextText = value.slice(lineEnd + 1, actualNextEnd);
+           const currentText = value.slice(lineStart, lineEnd);
+           const replacement = nextText + '\n' + currentText;
+           const nextValue = value.slice(0, lineStart) + replacement + value.slice(actualNextEnd);
+           const nextPos = lineStart + nextText.length + 1 + Math.min(pos - lineStart, currentText.length);
+           editor.value = nextValue;
+           editor.setSelectionRange(nextPos, nextPos);
+       }
+       editor.dispatchEvent(new Event('input', { bubbles: true }));
+       return;
+   }
+   if (!editor.hasAttribute('readonly') && mod && e.shiftKey && e.key.toLowerCase() === 'k') {
+       e.preventDefault();
+       const value = editor.value;
+       const pos = editor.selectionStart;
+       const lineStart = value.lastIndexOf('\n', pos - 1) + 1;
+       let lineEnd = value.indexOf('\n', pos);
+       if (lineEnd < 0) lineEnd = value.length;
+       let from = lineStart, to = lineEnd;
+       if (to < value.length) to += 1;
+       else if (from > 0) from -= 1;
+       editor.value = value.slice(0, from) + value.slice(to);
+       editor.setSelectionRange(from, from);
+       editor.dispatchEvent(new Event('input', { bubbles: true }));
+       return;
+   }
+   if (!editor.hasAttribute('readonly') && mod && e.key === '/') {
+       e.preventDefault();
+       Nexus.actions.toggleComment();
+       editor.dispatchEvent(new Event('input', { bubbles: true }));
+       return;
+   }
+
    // Auto-closing brackets/quotes — CM6 mode already has this via its
    // basicSetup bundle (closeBrackets() ships in it by default); vanilla
    // mode had nothing, making it a strictly worse typing experience for
@@ -18168,6 +18313,106 @@ document.addEventListener('selectionchange', () => {
 if (!window.Nexus) window.Nexus = {};
 // insertText and moveCursor are attached below as the real implementation.
 Nexus.actions = {};
+
+// Touch-first editing commands shared by the CodeMirror and textarea engines.
+// These are deliberately document-model operations: no DOM scraping, and
+// every text mutation is routed through the active editor's normal change path.
+Nexus.MobileEdit = {
+    _surface() {
+        if (Nexus.editorCore && Nexus.editorCore.isCM6 && Nexus.editorCore.view) {
+            const view = Nexus.editorCore.view;
+            const sel = view.state.selection.main;
+            return { kind: 'cm', view, from: sel.from, to: sel.to, text: view.state.doc.toString() };
+        }
+        const ed = document.getElementById('rawTerminal');
+        if (!ed || ed.hasAttribute('readonly')) return null;
+        return { kind: 'ta', ed, from: ed.selectionStart, to: ed.selectionEnd, text: ed.value };
+    },
+    _focus(surface) {
+        if (surface.kind === 'cm') surface.view.focus();
+        else surface.ed.focus();
+    },
+    _replace(surface, from, to, insert, selectFrom, selectTo) {
+        if (surface.kind === 'cm') {
+            const anchor = selectFrom == null ? from + insert.length : selectFrom;
+            const head = selectTo == null ? anchor : selectTo;
+            surface.view.dispatch({
+                changes: { from, to, insert },
+                selection: { anchor, head },
+                scrollIntoView: true
+            });
+            surface.view.focus();
+        } else {
+            if (typeof Nexus.history?.record === 'function') Nexus.history.record();
+            const next = surface.text.slice(0, from) + insert + surface.text.slice(to);
+            surface.ed.value = next;
+            const a = selectFrom == null ? from + insert.length : selectFrom;
+            const b = selectTo == null ? a : selectTo;
+            surface.ed.setSelectionRange(a, b);
+            surface.ed.dispatchEvent(new Event('input', { bubbles: true }));
+            surface.ed.focus();
+        }
+    },
+    _lineRange(surface) {
+        const pos = surface.to;
+        const start = surface.text.lastIndexOf('\n', Math.max(0, pos - 1)) + 1;
+        let end = surface.text.indexOf('\n', pos);
+        if (end < 0) end = surface.text.length;
+        return { start, end };
+    },
+    run(action) {
+        if (action === 'undo') return Nexus.history.undo();
+        if (action === 'redo') return Nexus.history.redo();
+        const s = this._surface();
+        if (!s || !Nexus.state.activeFile) return;
+        const range = this._lineRange(s);
+        if (action === 'selectLine') {
+            if (s.kind === 'cm') s.view.dispatch({ selection: { anchor: range.start, head: range.end }, scrollIntoView: true });
+            else s.ed.setSelectionRange(range.start, range.end);
+            this._focus(s); return;
+        }
+        if (action === 'selectWord') {
+            let a = s.from, b = s.to;
+            if (a === b) {
+                while (a > 0 && /[\w$]/.test(s.text[a - 1])) a--;
+                while (b < s.text.length && /[\w$]/.test(s.text[b])) b++;
+            }
+            if (a === b) return;
+            if (s.kind === 'cm') s.view.dispatch({ selection: { anchor: a, head: b }, scrollIntoView: true });
+            else s.ed.setSelectionRange(a, b);
+            this._focus(s); return;
+        }
+        if (action === 'duplicate') {
+            if (s.from !== s.to) {
+                const selected = s.text.slice(s.from, s.to);
+                this._replace(s, s.to, s.to, selected, s.to, s.to + selected.length);
+            } else {
+                const endWithBreak = range.end < s.text.length ? range.end + 1 : range.end;
+                const line = s.text.slice(range.start, endWithBreak);
+                this._replace(s, endWithBreak, endWithBreak, line, endWithBreak, endWithBreak + line.length);
+            }
+            return;
+        }
+        if (action === 'deleteLine') {
+            let a = range.start, b = range.end;
+            if (b < s.text.length) b++; else if (a > 0) a--;
+            this._replace(s, a, b, '', a, a); return;
+        }
+        if (action === 'indent' || action === 'outdent') {
+            // Apply to all touched lines, not just the text between selection
+            // endpoints. Keep the resulting selection over the transformed block.
+            const a = s.from === s.to ? range.start : s.text.lastIndexOf('\n', Math.max(0, s.from - 1)) + 1;
+            let b = s.to === s.from ? range.end : s.text.indexOf('\n', s.to);
+            if (b < 0) b = s.text.length;
+            const block = s.text.slice(a, b);
+            const unit = ' '.repeat(Math.max(1, Math.min(8, Number(Nexus.state.prefs?.tabWidth) || 2)));
+            let changed;
+            if (action === 'indent') changed = block.split('\n').map(line => unit + line).join('\n');
+            else changed = block.split('\n').map(line => line.startsWith('\t') ? line.slice(1) : line.replace(/^ {1,8}/, m => m.slice(Math.min(m.length, unit.length)))).join('\n');
+            this._replace(s, a, b, changed, a, a + changed.length);
+        }
+    }
+};
 
 // (Removed: a third, redundant .dpad-arrow click listener used to live here.
 // It checked for a Nexus.DpadEngine.move() method that was never defined

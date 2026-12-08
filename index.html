@@ -286,9 +286,22 @@
     <div style="position: relative; flex: 1; overflow: hidden; background: var(--bg);">
         <div id="highlightBackdrop" style="position: absolute; inset: 0; padding: 15px; padding-bottom: 50vh; font-family: 'Courier New', monospace; font-size: 14px; line-height: 22px; white-space: pre-wrap; word-wrap: break-word; color: transparent; pointer-events: none; z-index: 0; overflow: hidden;"></div>
         
-        <textarea id="rawTerminal" style="position: relative; z-index: 1; background: transparent; width: 100%; height: 100%; touch-action: manipulation;" readonly inputmode="none" spellcheck="false" autocomplete="off" placeholder="VORTEX EMPTY. Load or create a new file."></textarea>
+        <textarea id="rawTerminal" style="position: relative; z-index: 1; background: transparent; width: 100%; height: 100%; touch-action: manipulation;" readonly inputmode="none" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" placeholder="VORTEX EMPTY. Load or create a new file."></textarea>
     </div>
     <div id="cm6Container" style="display: none; flex: 1; overflow: auto; background: var(--bg); font-family: monospace; font-size: 14px;"></div>
+    <div id="mobileEditBar" class="mobile-edit-bar" role="toolbar" aria-label="Mobile code editing tools">
+        <button type="button" onclick="Nexus.MobileEdit.run('undo')" aria-label="Undo" title="Undo">↶</button>
+        <button type="button" onclick="Nexus.MobileEdit.run('redo')" aria-label="Redo" title="Redo">↷</button>
+        <span class="mobile-edit-sep" aria-hidden="true"></span>
+        <button type="button" onclick="Nexus.MobileEdit.run('selectLine')" aria-label="Select current line" title="Select line">Line</button>
+        <button type="button" onclick="Nexus.MobileEdit.run('selectWord')" aria-label="Select word" title="Select word">Word</button>
+        <button type="button" onclick="Nexus.MobileEdit.run('duplicate')" aria-label="Duplicate selection or line" title="Duplicate">⧉</button>
+        <button type="button" onclick="Nexus.MobileEdit.run('deleteLine')" aria-label="Delete current line" title="Delete line">⌫</button>
+        <span class="mobile-edit-sep" aria-hidden="true"></span>
+        <button type="button" onclick="Nexus.MobileEdit.run('outdent')" aria-label="Outdent selection" title="Outdent">⇤</button>
+        <button type="button" onclick="Nexus.MobileEdit.run('indent')" aria-label="Indent selection" title="Indent">⇥</button>
+        <button type="button" onclick="Nexus.actions.toggleComment()" aria-label="Toggle comment" title="Toggle comment">//</button>
+    </div>
 
     <div id="utilityBar" class="floating-widget util-vertical util-docked">
         <div class="util-grip" onmousedown="Nexus.UI.scrubStart(event)" ontouchstart="Nexus.UI.scrubStart(event)" title="Tap to collapse/expand — press and drag to scroll fast" aria-label="Collapse or expand utility bar, or drag to scroll"></div>
@@ -527,31 +540,31 @@
 
                 <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:12px 0 5px;">RESULTS BY CATEGORY — tap to run just one</div>
                 <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px;">
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runJsAudit()"><span class="diag-tile-l" style="color:var(--danger);">JS</span><span id="auditCountJs" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runHtmlAudit()"><span class="diag-tile-l" style="color:var(--gold);">HTML</span><span id="auditCountHtml" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runCssAudit()"><span class="diag-tile-l" style="color:var(--accent);">CSS</span><span id="auditCountCss" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runLintCard()"><span class="diag-tile-l" style="color:var(--success);">LINT</span><span id="auditCountLint" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runOrphanAudit()"><span class="diag-tile-l" style="color:var(--gold);">IDS</span><span id="auditCountOrphans" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runBracketsCard()"><span class="diag-tile-l" style="color:var(--danger);">{ }</span><span id="auditCountBrackets" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runMissingImportsAudit()"><span class="diag-tile-l" style="color:var(--danger);">LINKS</span><span id="auditCountMissingImports" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runMobileAudit()"><span class="diag-tile-l" style="color:var(--gold);">MOBILE</span><span id="auditCountMobile" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runTodoScan()"><span class="diag-tile-l" style="color:var(--success);">TODO</span><span id="auditCountTodo" class="diag-tile-n">0</span></div>
+                    <button type="button" class="slab diag-tile" aria-label="Run JavaScript audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runJsAudit()"><span class="diag-tile-l" style="color:var(--danger);">JS</span><span id="auditCountJs" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run HTML audit" data-langs="html,htm" onclick="Nexus.auditor.runHtmlAudit()"><span class="diag-tile-l" style="color:var(--gold);">HTML</span><span id="auditCountHtml" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run CSS audit" data-langs="css,scss,sass,less" onclick="Nexus.auditor.runCssAudit()"><span class="diag-tile-l" style="color:var(--accent);">CSS</span><span id="auditCountCss" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run lint audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runLintCard()"><span class="diag-tile-l" style="color:var(--success);">LINT</span><span id="auditCountLint" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run ID and orphan audit" data-langs="html,htm,js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runOrphanAudit()"><span class="diag-tile-l" style="color:var(--gold);">IDS</span><span id="auditCountOrphans" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run bracket audit" onclick="Nexus.auditor.runBracketsCard()"><span class="diag-tile-l" style="color:var(--danger);">{ }</span><span id="auditCountBrackets" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run missing imports audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runMissingImportsAudit()"><span class="diag-tile-l" style="color:var(--danger);">LINKS</span><span id="auditCountMissingImports" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run mobile compatibility audit" onclick="Nexus.auditor.runMobileAudit()"><span class="diag-tile-l" style="color:var(--gold);">MOBILE</span><span id="auditCountMobile" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run TODO scan" onclick="Nexus.auditor.runTodoScan()"><span class="diag-tile-l" style="color:var(--success);">TODO</span><span id="auditCountTodo" class="diag-tile-n">0</span></button>
                 </div>
 
                 <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 4px;">
                     <span id="auditorModeTitle" style="font-size:10px; font-weight:800; letter-spacing:0.5px; color:var(--accent);">RESULTS</span>
                     <span style="display:flex; gap:6px;">
-                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.copyBox('auditorReportBox','RESULTS')">COPY</button>
-                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.clearAuditor()">CLEAR</button>
+                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.copyBox('auditorReportBox','RESULTS')" data-filter-ignore>COPY</button>
+                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.clearAuditor()" data-filter-ignore>CLEAR</button>
                     </span>
                 </div>
-                <div id="auditorReportBox" style="min-height:200px; max-height:65vh; overflow:auto; background:#0f1218; border:1px solid var(--border); border-radius:6px; padding:10px; font-family:monospace; font-size:11px; line-height:1.5; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
+                <div id="auditorReportBox" class="diag-report">
                     Run a sweep, or tap a category above.
                 </div>
 
                 <label style="display:flex; align-items:center; gap:8px; font-size:10px; opacity:0.75; margin-top:8px;">
-                    <input type="checkbox" id="diagFilterToggle" onchange="Nexus.auditor.toggleDiagFilter && Nexus.auditor.toggleDiagFilter(this.checked)" style="width:15px; height:15px;">
-                    Only show issues for the open file
+                    <input type="checkbox" id="diagFilterToggle" onchange="Nexus.UI.toggleDiagFilter && Nexus.UI.toggleDiagFilter(this.checked)" style="width:15px; height:15px;">
+                    Only show tools relevant to the open file
                 </label>
             </div>
         </details>
@@ -581,16 +594,16 @@
                 <div class="grid-2">
                     <button class="tool-btn" onclick="Nexus.UI.runPrettier()">✨ Prettier</button>
                     <button class="tool-btn" onclick="Nexus.UI.runJSBeautify()">🧼 Beautify</button>
-                    <button class="tool-btn" onclick="Nexus.Sentinel.formatJSON()">{ } Format JSON</button>
-                    <button class="tool-btn" onclick="Nexus.Sentinel.formatSQL()">🗃️ Format SQL</button>
-                    <button class="tool-btn" onclick="Nexus.Sentinel.validateYAML()">✓ Check YAML</button>
+                    <button class="tool-btn" onclick="Nexus.Sentinel.formatJSON()" data-langs="json">{ } Format JSON</button>
+                    <button class="tool-btn" onclick="Nexus.Sentinel.formatSQL()" data-langs="sql">🗃️ Format SQL</button>
+                    <button class="tool-btn" onclick="Nexus.Sentinel.validateYAML()" data-langs="yaml,yml">✓ Check YAML</button>
                     <button class="tool-btn" onclick="Nexus.converters.jsonMin()">⊟ Minify JSON</button>
                 </div>
 
                 <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:12px 0 5px;">REORGANISE</div>
                 <div class="grid-2">
-                    <button class="tool-btn" onclick="Nexus.defrag.runJS()">🧹 Sort JS blocks</button>
-                    <button class="tool-btn" onclick="Nexus.defrag.sequenceHTML()">🧹 Sort HTML</button>
+                    <button class="tool-btn" onclick="Nexus.defrag.runJS()" data-langs="js,mjs,jsx">🧹 Sort JS blocks</button>
+                    <button class="tool-btn" onclick="Nexus.defrag.sequenceHTML()" data-langs="html,htm">🧹 Sort HTML</button>
                     <button class="tool-btn" onclick="Nexus.converters.sortLines()">↕️ Sort lines</button>
                     <button class="tool-btn" onclick="Nexus.converters.sortUnique()">↕️ Sort + dedupe</button>
                     <button class="tool-btn" onclick="Nexus.converters.lineEndings('lf')">↵ To LF</button>
