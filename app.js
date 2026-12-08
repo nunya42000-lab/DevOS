@@ -959,12 +959,23 @@ auditor: {
         const passed = results.filter(item => item.passed).length;
         const failed = results.length - passed;
         this.lastDiagnosticTests = { timestamp: Date.now(), passed, failed, results };
-        const box = document.getElementById('diagTestResults');
-        if (box) {
-            const esc = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
-            box.hidden = false;
-            box.innerHTML = `<div class="diag-test-summary"><strong>${failed ? 'TESTS NEED ATTENTION' : 'ALL REGRESSION TESTS PASSED'}</strong><span>${passed}/${results.length} passed · ${failed} failed</span></div>`
-                + results.map(item => `<div class="diag-test-row ${item.passed ? 'is-pass' : 'is-fail'}"><span>${item.passed ? '✓' : '✕'}</span><div><strong>${esc(item.name)}</strong><small>${esc(item.detail)}</small></div></div>`).join('');
+        const esc = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+        const summaryHtml = `<div class="diag-test-summary"><strong>${failed ? 'TESTS NEED ATTENTION' : 'ALL REGRESSION TESTS PASSED'}</strong><span>${passed}/${results.length} passed · ${failed} failed</span></div>`;
+        const rowsHtml = results.map(item => `<div class="diag-test-row ${item.passed ? 'is-pass' : 'is-fail'}"><span>${item.passed ? '✓' : '✕'}</span><div><strong>${esc(item.name)}</strong><small>${esc(item.detail)}</small></div></div>`).join('');
+        const testStrip = document.getElementById('diagTestResults');
+        if (testStrip) {
+            testStrip.hidden = false;
+            testStrip.innerHTML = summaryHtml;
+        }
+        // The primary results viewport is the single place users should look
+        // after running either a sweep or the scanner test suite. Previously
+        // the tests rendered in a small detached strip while the main output
+        // stayed on its idle placeholder, making it look as if no results area
+        // existed at all.
+        const reportBox = document.getElementById('auditorReportBox');
+        if (reportBox) {
+            reportBox.innerHTML = `<div class="diag-report-heading">${summaryHtml}</div><div class="diag-test-list">${rowsHtml}</div>`;
+            reportBox.scrollTop = 0;
         }
         const title = document.getElementById('auditorModeTitle');
         if (title) title.textContent = `SCANNER TESTS: ${passed}/${results.length} PASSED${failed ? ` · ${failed} FAILED` : ''}`;
@@ -16700,6 +16711,12 @@ initInfiniteRibbon() {
            if (s === 'right') {
                const terminal = document.getElementById('panelTerminal');
                if (terminal && terminal.classList.contains('open')) terminal.classList.remove('open');
+               // A previous search must never make the panel appear empty
+               // when it is reopened. Start each visit with every tool
+               // available; users can narrow the list again deliberately.
+               const toolSearch = document.getElementById('toolFilter');
+               if (toolSearch) toolSearch.value = '';
+               this.filterTools('');
                // Re-apply the relevant-tools filter every time the
                // diagnostics panel opens, since the active file may have
                // changed since it was last open — without this, switching
@@ -16710,12 +16727,10 @@ initInfiniteRibbon() {
            document.getElementById(id).classList.toggle('open'); 
        },
 
-       // Hides any [data-langs] tool whose comma-separated extension list
-       // doesn't include the active file's extension — e.g. "FORMAT SQL"
-       // only shows for .sql files, "HTML" audit card only for .html/.htm.
-       // Tools with no data-langs attribute are considered universal and
-       // always shown. Controlled by the "Only show tools relevant to the
-       // open file" checkbox at the bottom of the panel; the checkbox
+       // Visually dims [data-langs] tools whose extension list doesn't
+       // include the active file's extension. Tools remain visible and
+       // usable regardless of the active file. Controlled by the relevance
+       // hint checkbox at the bottom of the panel; the checkbox
        // state persists via Nexus.settings like every other UI preference
        // in this app, so it doesn't reset every session.
        toggleDiagFilter(enabled) {
@@ -16730,9 +16745,16 @@ initInfiniteRibbon() {
 
            const ext = Nexus.state.activeFile ? Nexus.state.activeFile.split('.').pop().toLowerCase() : '';
            document.querySelectorAll('#panelRight [data-langs]').forEach(el => {
-               if (!enabled) { el.classList.remove('diag-lang-hidden'); return; }
-               const langs = el.dataset.langs.split(',').map(s => s.trim());
-               el.classList.toggle('diag-lang-hidden', !langs.includes(ext));
+               // Clear the legacy hard-hide class left by earlier builds.
+               el.classList.remove('diag-lang-hidden');
+               const langs = (el.dataset.langs || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);
+               const relevant = !ext || langs.includes(ext);
+               // Keep every tool visible and usable. The preference is a
+               // visual hint only; hiding controls made the diagnostics hub
+               // look broken when the current file type had few matching tools.
+               el.classList.toggle('diag-lang-muted', enabled && !relevant);
+               if (enabled && !relevant) el.title = `Not tailored to .${ext} files, but still available`;
+               else if (el.title === `Not tailored to .${ext} files, but still available`) el.removeAttribute('title');
            });
        },
 

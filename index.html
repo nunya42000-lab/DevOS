@@ -530,19 +530,7 @@
                 <button class="tool-btn" style="width:100%; padding:10px; margin-top:6px; font-weight:800;" onclick="Nexus.auditor.runDiagnosticSelfTests()">🧪 TEST DIAGNOSTIC SCANNERS</button>
                 <div id="diagTestResults" class="diag-test-results" hidden aria-live="polite"></div>
 
-                <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:12px 0 5px;">RESULTS BY CATEGORY — tap to run just one</div>
-                <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px;">
-                    <button type="button" class="slab diag-tile" aria-label="Run JavaScript audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runJsAudit()"><span class="diag-tile-l" style="color:var(--danger);">JS</span><span id="auditCountJs" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run HTML audit" data-langs="html,htm" onclick="Nexus.auditor.runHtmlAudit()"><span class="diag-tile-l" style="color:var(--gold);">HTML</span><span id="auditCountHtml" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run CSS audit" data-langs="css,scss,sass,less" onclick="Nexus.auditor.runCssAudit()"><span class="diag-tile-l" style="color:var(--accent);">CSS</span><span id="auditCountCss" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run lint audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runLintCard()"><span class="diag-tile-l" style="color:var(--success);">LINT</span><span id="auditCountLint" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run ID and orphan audit" data-langs="html,htm,js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runOrphanAudit()"><span class="diag-tile-l" style="color:var(--gold);">IDS</span><span id="auditCountOrphans" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run bracket audit" onclick="Nexus.auditor.runBracketsCard()"><span class="diag-tile-l" style="color:var(--danger);">{ }</span><span id="auditCountBrackets" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run missing imports audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runMissingImportsAudit()"><span class="diag-tile-l" style="color:var(--danger);">LINKS</span><span id="auditCountMissingImports" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run mobile compatibility audit" onclick="Nexus.auditor.runMobileAudit()"><span class="diag-tile-l" style="color:var(--gold);">MOBILE</span><span id="auditCountMobile" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run TODO scan" onclick="Nexus.auditor.runTodoScan()"><span class="diag-tile-l" style="color:var(--success);">TODO</span><span id="auditCountTodo" class="diag-tile-n">0</span></button>
-                </div>
-
+                <!-- Results stay near the scan controls so they are visible without scrolling past every tool. -->
                 <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 4px;">
                     <span id="auditorModeTitle" style="font-size:10px; font-weight:800; letter-spacing:0.5px; color:var(--accent);">RESULTS</span>
                     <span style="display:flex; gap:6px;">
@@ -570,9 +558,23 @@
                     </div>
                 </section>
 
+                <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:12px 0 5px;">RESULTS BY CATEGORY — tap to run just one</div>
+                <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px;">
+                    <button type="button" class="slab diag-tile" aria-label="Run JavaScript audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runJsAudit()"><span class="diag-tile-l" style="color:var(--danger);">JS</span><span id="auditCountJs" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run HTML audit" data-langs="html,htm" onclick="Nexus.auditor.runHtmlAudit()"><span class="diag-tile-l" style="color:var(--gold);">HTML</span><span id="auditCountHtml" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run CSS audit" data-langs="css,scss,sass,less" onclick="Nexus.auditor.runCssAudit()"><span class="diag-tile-l" style="color:var(--accent);">CSS</span><span id="auditCountCss" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run lint audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runLintCard()"><span class="diag-tile-l" style="color:var(--success);">LINT</span><span id="auditCountLint" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run ID and orphan audit" data-langs="html,htm,js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runOrphanAudit()"><span class="diag-tile-l" style="color:var(--gold);">IDS</span><span id="auditCountOrphans" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run bracket audit" onclick="Nexus.auditor.runBracketsCard()"><span class="diag-tile-l" style="color:var(--danger);">{ }</span><span id="auditCountBrackets" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run missing imports audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runMissingImportsAudit()"><span class="diag-tile-l" style="color:var(--danger);">LINKS</span><span id="auditCountMissingImports" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run mobile compatibility audit" onclick="Nexus.auditor.runMobileAudit()"><span class="diag-tile-l" style="color:var(--gold);">MOBILE</span><span id="auditCountMobile" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run TODO scan" onclick="Nexus.auditor.runTodoScan()"><span class="diag-tile-l" style="color:var(--success);">TODO</span><span id="auditCountTodo" class="diag-tile-n">0</span></button>
+                </div>
+
+
                 <label style="display:flex; align-items:center; gap:8px; font-size:10px; opacity:0.75; margin-top:8px;">
                     <input type="checkbox" id="diagFilterToggle" onchange="Nexus.UI.toggleDiagFilter && Nexus.UI.toggleDiagFilter(this.checked)" style="width:15px; height:15px;">
-                    Only show tools relevant to the open file
+                    Dim tools that do not match the open file
                 </label>
             </div>
         </details>

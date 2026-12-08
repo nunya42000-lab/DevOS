@@ -457,6 +457,10 @@
     /* Hidden by Nexus.UI.filterDiagPanel() when a tool's relevant-file-type
        list doesn't include the currently open file's extension. */
     .diag-lang-hidden { display: none !important; }
+    /* Relevance is a hint, never a gate: keep diagnostic tools available. */
+    #panelRight .diag-lang-muted { opacity: .62; }
+    #panelRight .diag-lang-muted:focus-within,
+    #panelRight .diag-lang-muted:active { opacity: 1; }
 
     /* Bookmark gutter (CM6). Narrow fixed-width column, subtle hover state
        so it's clear the gutter itself is clickable to toggle a bookmark —
@@ -725,10 +729,12 @@
         touch-action: manipulation;
     }
     #panelRight .diag-results {
-        display: flex;
+        display: flex !important;
+        visibility: visible !important;
         flex-direction: column;
         min-width: 0;
         margin-top: 8px;
+        min-height: 250px;
         border: 1px solid var(--border);
         border-radius: 10px;
         overflow: hidden;
@@ -759,8 +765,8 @@
         box-sizing: border-box;
         width: 100%;
         min-width: 0;
-        min-height: 190px;
-        max-height: min(48vh, 440px);
+        min-height: 210px;
+        max-height: min(52vh, 480px);
         overflow: auto;
         overscroll-behavior: contain;
         -webkit-overflow-scrolling: touch;
@@ -1804,6 +1810,13 @@
 
 
 /* Diagnostic scanner regression test report */
+#panelRight .diag-report-heading { margin-bottom: 8px; }
+#panelRight .diag-test-list { display: grid; gap: 6px; }
+#panelRight .diag-report .diag-test-row { display: grid; grid-template-columns: 18px minmax(0,1fr); gap: 7px; padding: 7px; border: 1px solid rgba(148,163,184,.18); border-radius: 6px; background: rgba(148,163,184,.06); }
+#panelRight .diag-report .diag-test-row.is-pass > span { color: #4ade80; font-weight: 900; }
+#panelRight .diag-report .diag-test-row.is-fail > span { color: #f87171; font-weight: 900; }
+#panelRight .diag-report .diag-test-row strong { display: block; color: #e2e8f0; font-size: 11px; }
+#panelRight .diag-report .diag-test-row small { display: block; margin-top: 2px; color: #9aa9bc; font-size: 10px; overflow-wrap: anywhere; }
 #panelRight .diag-test-results { margin: 8px 0 10px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); max-height: 42vh; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 #panelRight .diag-test-summary { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px 10px; padding-bottom:8px; margin-bottom:6px; border-bottom:1px solid var(--border); font-size:10px; }
 #panelRight .diag-test-summary strong { color:var(--success); }
