@@ -711,6 +711,7 @@ ICONS: {
     }
     },
 auditor: {
+    lastFullSweep: null,
     getEditorContent() {
         // Read the canonical source of truth directly rather than scraping the
         // DOM. This is simpler, matches every other tool in the app (lint,
@@ -747,6 +748,8 @@ auditor: {
 
     // Total master clear for the auditor subsystem
     clearAuditor() {
+        this.lastFullSweep = null;
+        if (Nexus.Sentinel) Nexus.Sentinel.lastIssues = [];
         this.clearBox('auditorReportBox', 'Terminal cleared. Counters reset.');
         document.getElementById('auditorModeTitle').innerText = "ACTIVE: FULL SYSTEM IDLE";
         document.getElementById('auditCountHtml').innerText = '0';
@@ -760,6 +763,12 @@ auditor: {
         document.getElementById('auditCountMobile').innerText = '0';
         const badge = document.getElementById('diagBadgeCore');
         if (badge) badge.classList.remove('show');
+        const search = document.getElementById('diagIssueSearch');
+        const severity = document.getElementById('diagSeverityFilter');
+        if (search) search.value = '';
+        if (severity) severity.value = 'all';
+        const visibleCount = document.getElementById('diagVisibleCount');
+        if (visibleCount) visibleCount.textContent = '0 shown';
     },
 
     // Universal multi-target clipboard router
@@ -782,6 +791,299 @@ auditor: {
         });
     },
 
+    // Copy every finding from the most recent full sweep, not just the
+    // currently visible slice of the report. Include the separate tool log
+    // as a clearly labelled appendix so one paste gives ChatGPT useful context.
+    async copyAllIssues() {
+        const file = (this.lastFullSweep && this.lastFullSweep.file) || Nexus.state.activeFile || '(no active file)';
+        const sections = this.lastFullSweep ? this.lastFullSweep.sections : [];
+        const lines = [`divIDE DIAGNOSTIC REPORT`, `File: ${file}`, `Generated: ${new Date().toLocaleString()}`, ''];
+        let total = 0;
+        let notes = 0;
+        sections.forEach(section => {
+            if (!section.items.length) return;
+            section.items.forEach(item => {
+                if ((item.severity || (section.label === 'TODO / FOLLOW-UP NOTES' ? 'note' : 'warning')) === 'note') notes++;
+                else total++;
+            });
+            lines.push(`${section.label} (${section.items.length})`);
+            section.items.forEach((item, index) => {
+                lines.push(`  ${index + 1}. [${String(item.severity || (section.label === 'TODO / FOLLOW-UP NOTES' ? 'note' : 'warning')).toUpperCase()} | ${(item.confidence || 'medium').toUpperCase()} CONFIDENCE] ${item.line != null ? `Line ${item.line}: ` : ''}${item.text}`);
+                if (item.rootCause) lines.push(`     Likely area: ${item.rootCause}`);
+                if (item.why) lines.push(`     Context: ${item.why}`);
+            });
+            lines.push('');
+        });
+        lines.splice(3, 0, `Total flagged issues: ${total}`, `Follow-up notes: ${notes}`, '');
+        if (!sections.length) {
+            const currentReport = document.getElementById('auditorReportBox');
+            if (currentReport && currentReport.innerText.trim()) lines.push('CURRENT SCAN OUTPUT', currentReport.innerText.trim(), '');
+        }
+
+        const toolLog = document.getElementById('diagOut');
+        const logText = toolLog ? toolLog.innerText.trim() : '';
+        if (logText && logText !== '[System Standby]') {
+            lines.push('ADDITIONAL TOOL OUTPUT', logText, '');
+        }
+        const sentinelIssues = Nexus.Sentinel && Array.isArray(Nexus.Sentinel.lastIssues)
+            ? Nexus.Sentinel.lastIssues : [];
+        if (!sections.length && sentinelIssues.length) {
+            lines.push('SENTINEL LINT FINDINGS');
+            sentinelIssues.forEach(issue => lines.push(`  ${issue.severity || 'ISSUE'} ${issue.id || ''} Line ${issue.line || '?'}: ${issue.message || ''}`));
+        }
+        if (!total && !notes && !logText && !sentinelIssues.length) lines.push('No scan findings have been collected yet. Run FULL SWEEP first.');
+
+        if (this.lastDiagnosticTests) {
+            const testRun = this.lastDiagnosticTests;
+            lines.push('DIAGNOSTIC REGRESSION TESTS', `Result: ${testRun.passed}/${testRun.results.length} passed; ${testRun.failed} failed.`);
+            testRun.results.forEach(item => lines.push(`  ${item.passed ? 'PASS' : 'FAIL'}: ${item.name} — ${item.detail}`));
+            lines.push('');
+        }
+        const report = lines.join('\n');
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) {
+                await navigator.clipboard.writeText(report);
+            } else {
+                const temp = document.createElement('textarea');
+                temp.value = report; temp.setAttribute('readonly', '');
+                temp.style.position = 'fixed'; temp.style.opacity = '0';
+                document.body.appendChild(temp); temp.select();
+                const ok = document.execCommand('copy'); temp.remove();
+                if (!ok) throw new Error('Clipboard permission was denied.');
+            }
+            const title = document.getElementById('auditorModeTitle');
+            if (title) title.textContent = `COPIED ${total} ISSUE${total === 1 ? '' : 'S'} — READY TO SHARE`;
+            Nexus.shell.out(`Copied ${total} diagnostic issue(s). Paste the report into ChatGPT.`, 'success');
+        } catch (error) {
+            Nexus.shell.out(`Could not copy report: ${error.message}`, 'warn');
+        }
+    },
+
+    // Deterministic regression suite for the diagnostic engines. Tests the
+    // real detector methods against deliberately broken AND known-good samples.
+    // It temporarily swaps only the VFS/file context and restores it in a
+    // finally block; it never edits the active editor buffer or saves files.
+    runDiagnosticSelfTests() {
+        const originalVfs = Nexus.state.Vfs;
+        const originalFile = Nexus.state.activeFile;
+        const originalCacheKey = this._vdocCacheKey;
+        const originalCacheVal = this._vdocCacheVal;
+        const results = [];
+        const run = (name, fn) => {
+            try {
+                const detail = fn();
+                results.push({ name, passed: detail !== false, detail: typeof detail === 'string' ? detail : (detail === false ? 'Expected condition was not met.' : 'Expected behavior observed.') });
+            } catch (error) {
+                results.push({ name, passed: false, detail: error && error.message ? error.message : String(error) });
+            }
+        };
+        const expect = (condition, message) => { if (!condition) throw new Error(message); return message || 'Expected behavior observed.'; };
+
+        try {
+            Nexus.state.Vfs = {
+                'main.js': 'export const ready = true;\n',
+                'existing.js': 'export default 1;\n',
+                'styles.css': '.ok { color: red; }\n'
+            };
+            Nexus.state.activeFile = 'main.js';
+            this._vdocCacheKey = null; this._vdocCacheVal = null;
+
+            run('JavaScript accepts valid source', () => expect(this._detectJsIssues('const answer = 42;').length === 0, 'Valid JavaScript produced no syntax finding.'));
+            run('JavaScript rejects broken source', () => expect(this._detectJsIssues('function {').length > 0, 'Broken JavaScript produced a syntax finding.'));
+            run('Bracket parser accepts balanced source', () => expect(Nexus.BracketCartographer.mapStructure('const x = ({ a: [1, 2] });').errors.length === 0, 'Balanced delimiters produced no finding.'));
+            run('Bracket parser catches missing delimiter', () => expect(Nexus.BracketCartographer.mapStructure('const x = [1, 2;').errors.length > 0, 'Missing delimiter was detected.'));
+
+            run('Missing-import scan catches side-effect imports', () => {
+                const found = this._detectMissingImports("import './missing-polyfill.js';");
+                return expect(found.some(item => item.path === './missing-polyfill.js'), 'Missing side-effect import was detected.');
+            });
+            run('Missing-import scan accepts an existing local file', () => {
+                const found = this._detectMissingImports("import './existing.js';");
+                return expect(!found.some(item => item.path === './existing.js'), 'Existing local dependency was not flagged.');
+            });
+            run('Missing-import scan ignores remote URLs', () => {
+                const found = this._detectMissingImports("import 'https://cdn.example.test/lib.js';");
+                return expect(found.length === 0, 'Remote URL was not treated as a missing local file.');
+            });
+
+            Nexus.state.activeFile = 'index.html';
+            const malformedHtml = '<html><head><meta name="viewport" content="width=device-width"></head><body>\n<div><span></div>\n</body></html>';
+            run('HTML scanner detects improper nesting', () => expect(this._detectHtmlIssues(malformedHtml).some(item => /Improper nesting/i.test(item.text)), 'Improperly nested tags were detected.'));
+            run('HTML scanner stays quiet on balanced nesting', () => {
+                const clean = '<html><head><meta name="viewport" content="width=device-width"></head><body><div><span>ok</span></div></body></html>';
+                return expect(!this._detectHtmlIssues(clean).some(item => /Improper nesting|Unclosed|Unexpected/i.test(item.text)), 'Balanced HTML produced no structural finding.');
+            });
+            run('HTML scanner catches duplicate IDs', () => {
+                const found = this._detectHtmlIssues('<div id="same"></div><p id="same"></p>');
+                return expect(found.some(item => /Duplicate id "same"/i.test(item.text)), 'Duplicate IDs were detected.');
+            });
+            run('Orphan scan respects same-page anchor references', () => {
+                const found = this._detectOrphanIssues('<a href="#target">jump</a><section id="target"></section><div id="unused"></div>');
+                return expect(!found.some(item => item.id === 'target') && found.some(item => item.id === 'unused'), 'Referenced anchor was retained; genuinely unreferenced ID was reported.');
+            });
+            run('Mobile HTML scan accepts a complete viewport declaration', () => {
+                const found = this._detectMobileIssues('<html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body></body></html>', 'html');
+                return expect(!found.some(item => /viewport/i.test(item.text)), 'Complete viewport declaration was not flagged.');
+            });
+
+            Nexus.state.activeFile = 'styles.css';
+            run('Mobile CSS scan flags fixed 100vh without fallback', () => {
+                const found = this._detectMobileIssues('.panel { height: 100vh; }', 'css');
+                return expect(found.some(item => /100vh/i.test(item.text)), 'Fixed 100vh was flagged.');
+            });
+            run('Mobile CSS scan accepts a dvh fallback', () => {
+                const found = this._detectMobileIssues('.panel { height: 100vh; height: 100dvh; }', 'css');
+                return expect(!found.some(item => /100vh/i.test(item.text)), '100vh with a modern dvh fallback was not flagged.');
+            });
+
+            run('Finding classifier separates TODO notes from defects', () => {
+                const note = this.classifyFinding('TODO / FOLLOW-UP NOTES', { text: 'TODO: revisit this' });
+                const defect = this.classifyFinding('JS SYNTAX', { text: 'Unexpected token' });
+                return expect(note.severity === 'note' && defect.severity === 'error', 'TODO classified as a note; syntax issue classified as an error.');
+            });
+            run('Finding enrichment removes exact duplicates within a category', () => {
+                const sections = this.enrichSweepSections([{ label: 'TEST', items: [{ text: 'Duplicate id x', line: 4 }, { text: 'Duplicate   id x', line: 4 }] }]);
+                return expect(sections[0].items.length === 1, 'Whitespace-normalized duplicate was collapsed.');
+            });
+            run('Scanner failure is isolated and reported', () => {
+                const found = this.safeDetect('SELF TEST', () => { throw new Error('deliberate test failure'); });
+                return expect(found.length === 1 && found[0].scannerFailure === true, 'A failed detector returned an explicit scanner-failure finding.');
+            });
+        } finally {
+            Nexus.state.Vfs = originalVfs;
+            Nexus.state.activeFile = originalFile;
+            this._vdocCacheKey = originalCacheKey;
+            this._vdocCacheVal = originalCacheVal;
+        }
+
+        const passed = results.filter(item => item.passed).length;
+        const failed = results.length - passed;
+        this.lastDiagnosticTests = { timestamp: Date.now(), passed, failed, results };
+        const box = document.getElementById('diagTestResults');
+        if (box) {
+            const esc = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+            box.hidden = false;
+            box.innerHTML = `<div class="diag-test-summary"><strong>${failed ? 'TESTS NEED ATTENTION' : 'ALL REGRESSION TESTS PASSED'}</strong><span>${passed}/${results.length} passed · ${failed} failed</span></div>`
+                + results.map(item => `<div class="diag-test-row ${item.passed ? 'is-pass' : 'is-fail'}"><span>${item.passed ? '✓' : '✕'}</span><div><strong>${esc(item.name)}</strong><small>${esc(item.detail)}</small></div></div>`).join('');
+        }
+        const title = document.getElementById('auditorModeTitle');
+        if (title) title.textContent = `SCANNER TESTS: ${passed}/${results.length} PASSED${failed ? ` · ${failed} FAILED` : ''}`;
+        if (Nexus.shell && Nexus.shell.out) Nexus.shell.out(`Diagnostic regression tests: ${passed}/${results.length} passed, ${failed} failed.`, failed ? 'warn' : 'success');
+        return this.lastDiagnosticTests;
+    },
+
+    // A failed diagnostic pass must not prevent the other independent checks
+    // from completing. Report scanner failures explicitly instead of silently
+    // returning a misleading partial "all clear" result.
+    safeDetect(label, callback) {
+        try {
+            const result = callback();
+            return Array.isArray(result) ? result : [];
+        } catch (error) {
+            console.warn(`[Diagnostics] ${label} scan failed:`, error);
+            return [{ text: `Diagnostic engine failure (${label}): ${error && error.message ? error.message : String(error)}`, line: null, scannerFailure: true }];
+        }
+    },
+
+    // Turn raw findings into useful, cautious guidance. This is deliberately
+    // advisory: it groups likely related symptoms but never claims certainty
+    // or edits source code automatically.
+    classifyFinding(sectionLabel, item) {
+        const text = String(item.text || '');
+        const hay = `${sectionLabel} ${text}`.toLowerCase();
+        let severity = 'warning';
+        let confidence = 'medium';
+        let rootCause = 'Code quality / compatibility';
+        let why = 'Review this finding in context before changing the code.';
+
+        if (item.scannerFailure || /diagnostic engine failure/.test(hay)) {
+            severity = 'warning'; confidence = 'high'; rootCause = 'Diagnostic engine failure';
+            why = 'This is a failure in the checker, not proof that your source code is broken. Other scan categories still ran; share this report so the scanner can be repaired.';
+        } else if (/todo|fixme|hack|follow-up/.test(hay)) {
+            severity = 'note'; confidence = 'high'; rootCause = 'Follow-up marker';
+            why = 'This is a reminder in the source, not a confirmed defect.';
+        } else if (/unmatched|missing or unmatched|unexpected token|syntaxerror|structure compromised|unclosed|unexpected <\/|improper nesting|parser bug/.test(hay)) {
+            severity = 'error'; confidence = 'high'; rootCause = 'Syntax or structural parsing';
+            why = 'The parser or structural checker could not interpret this part reliably. Fix this before trusting downstream diagnostics.';
+        } else if (/unresolved|missing import|cannot find|module not found/.test(hay)) {
+            severity = 'error'; confidence = 'high'; rootCause = 'Dependency or file path';
+            why = 'A referenced local dependency may not resolve from the project file system.';
+        } else if (/duplicate id/.test(hay)) {
+            severity = 'error'; confidence = 'high'; rootCause = 'Duplicate element identifier';
+            why = 'Code that looks up this ID may target the wrong element or only the first matching element.';
+        } else if (/orphaned ids|has no script reference/.test(hay)) {
+            severity = 'warning'; confidence = 'low'; rootCause = 'Possibly unused DOM element';
+            why = 'Dynamic selectors, external scripts, or generated references may not be visible to this scanner. Verify before deleting anything.';
+        } else if (/unused css|unused:/.test(hay)) {
+            severity = 'warning'; confidence = 'low'; rootCause = 'Possibly unused CSS selector';
+            why = 'Selectors used by dynamic classes, templates, or runtime-generated markup can appear unused. Confirm before removing styles.';
+        } else if (/mobile|touch|viewport|inputmode|100vh|hover/.test(hay)) {
+            severity = 'warning'; confidence = 'medium'; rootCause = 'Mobile compatibility';
+            why = 'This pattern can behave differently on touch devices or narrow screens; test the affected interaction on Android.';
+        } else if (/alt text|screen reader|accessibility|deprecated|button.*type/.test(hay)) {
+            severity = 'warning'; confidence = 'medium'; rootCause = 'Accessibility or browser behavior';
+            why = 'The code may still run, but this can cause accessibility or browser-default behavior problems.';
+        } else if (/bracket/.test(hay)) {
+            severity = 'error'; confidence = 'high'; rootCause = 'Delimiter balance';
+            why = 'A bracket, brace, or parenthesis may be missing or incorrectly paired.';
+        } else if (/lint|unused|complexity/.test(hay)) {
+            severity = 'warning'; confidence = 'medium'; rootCause = 'Lint / maintainability';
+            why = 'This is a static-analysis warning; inspect the surrounding code before applying a fix.';
+        }
+        return { severity, confidence, rootCause, why };
+    },
+
+    // Add stable metadata, collapse exact duplicate reports within a category,
+    // and preserve the original source line. Cross-category findings remain
+    // visible because two tools can expose different aspects of one defect.
+    enrichSweepSections(sections) {
+        return sections.map(section => {
+            const seen = new Set();
+            const items = [];
+            (section.items || []).forEach(raw => {
+                const item = { ...raw };
+                const line = item.line == null ? null : Number(item.line);
+                const key = `${line == null ? '?' : line}|${String(item.text || '').toLowerCase().replace(/\s+/g, ' ').trim()}`;
+                if (seen.has(key)) return;
+                seen.add(key);
+                const meta = this.classifyFinding(section.label, item);
+                items.push({
+                    text: String(item.text || ''),
+                    line: Number.isFinite(line) ? line : null,
+                    informational: !!item.informational || meta.severity === 'note',
+                    scannerFailure: !!item.scannerFailure,
+                    ...meta,
+                    id: `${section.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}-${items.length + 1}`
+                });
+            });
+            return { label: section.label, count: items.length, items };
+        });
+    },
+
+    // Search and severity filters operate on the already-computed report, so
+    // they are instant and never re-run expensive parsers while typing.
+    filterFullSweepResults() {
+        const box = document.getElementById('auditorReportBox');
+        if (!box) return;
+        const query = (document.getElementById('diagIssueSearch')?.value || '').trim().toLowerCase();
+        const severity = document.getElementById('diagSeverityFilter')?.value || 'all';
+        let visible = 0;
+        box.querySelectorAll('.diag-finding').forEach(card => {
+            const matchesText = !query || (card.dataset.search || '').includes(query);
+            const matchesSeverity = severity === 'all' || card.dataset.severity === severity;
+            const show = matchesText && matchesSeverity;
+            card.hidden = !show;
+            if (show) visible++;
+        });
+        box.querySelectorAll('.diag-finding-section').forEach(section => {
+            section.hidden = !section.querySelector('.diag-finding:not([hidden])');
+        });
+        const count = document.getElementById('diagVisibleCount');
+        if (count) count.textContent = `${visible} shown`;
+        const empty = document.getElementById('diagFilterEmpty');
+        if (empty) empty.hidden = visible !== 0;
+    },
+
     // =======================================================
     // UNIFIED FULL SWEEP — runs every check in one pass and renders ONE
     // consolidated report. Previously, HTML/JS/CSS/Orphan checks all wrote to
@@ -792,6 +1094,7 @@ auditor: {
     // =======================================================
     runFullSweep() {
         if (!Nexus.state.activeFile) {
+            this.lastFullSweep = null;
             return this.clearBox('auditorReportBox', 'No active file to sweep.');
         }
         document.getElementById('auditorModeTitle').innerText = "ACTIVE: FULL SWEEP";
@@ -836,7 +1139,7 @@ auditor: {
         const isStyleFile = ['css', 'scss', 'less'].includes(ext);
 
         const htmlIssues = isMarkupFile
-            ? this._detectHtmlIssues(srcCode).map(i => ({ text: i.text, line: i.line }))
+            ? this.safeDetect('HTML STRUCTURE', () => this._detectHtmlIssues(srcCode)).map(i => ({ text: i.text, line: i.line, scannerFailure: i.scannerFailure }))
             : [];
         sections.push({ label: 'HTML STRUCTURE', count: htmlIssues.length, items: htmlIssues });
 
@@ -847,17 +1150,17 @@ auditor: {
         // file. HTML is included because it can carry inline <script>.
         const isScriptFile = ['js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx'].includes(ext) || isMarkupFile;
         const jsIssues = isScriptFile
-            ? this._detectJsIssues(srcCode).map(e => ({ text: `${e.label}: ${e.message}`, line: e.line }))
+            ? this.safeDetect('JS SYNTAX', () => this._detectJsIssues(srcCode)).map(e => ({ text: e.scannerFailure ? e.text : `${e.label}: ${e.message}`, line: e.line, scannerFailure: e.scannerFailure }))
             : [];
         sections.push({ label: 'JS SYNTAX', count: jsIssues.length, items: jsIssues });
 
         const cssIssues = (isMarkupFile || isStyleFile)
-            ? this._detectCssIssues(srcCode).map(u => ({ text: `Unused: ${u.selector}`, line: u.line }))
+            ? this.safeDetect('UNUSED CSS', () => this._detectCssIssues(srcCode)).map(u => ({ text: u.scannerFailure ? u.text : `Unused: ${u.selector}`, line: u.line, scannerFailure: u.scannerFailure }))
             : [];
         sections.push({ label: 'UNUSED CSS', count: cssIssues.length, items: cssIssues });
 
         const orphanIssues = isMarkupFile
-            ? this._detectOrphanIssues(srcCode).map(o => ({ text: `#${o.id} (${o.tag}) has no script reference`, line: o.line }))
+            ? this.safeDetect('ORPHANED IDS', () => this._detectOrphanIssues(srcCode)).map(o => ({ text: o.scannerFailure ? o.text : `#${o.id} (${o.tag}) has no script reference`, line: o.line, scannerFailure: o.scannerFailure }))
             : [];
         sections.push({ label: 'ORPHANED IDS', count: orphanIssues.length, items: orphanIssues });
 
@@ -865,7 +1168,7 @@ auditor: {
         let bracketIssues = [];
         try {
             const result = Nexus.BracketCartographer.mapStructure(srcCode);
-            bracketIssues = result.errors.slice(0, 5).map(e => ({ text: `Missing or unmatched ${e.char}`, line: e.line + 1 }));
+            bracketIssues = result.errors.map(e => ({ text: `Missing or unmatched ${e.char}`, line: e.line + 1 }));
         } catch (e) { /* best-effort; leave empty rather than break the whole sweep */ }
         sections.push({ label: 'BRACKETS', count: bracketIssues.length, items: bracketIssues });
 
@@ -876,15 +1179,24 @@ auditor: {
         const depMatches = srcCode.match(/(?:import\s+.*?from\s+['"]([^'"]+)['"])|(?:require\(['"]([^'"]+)['"]\))|(?:src=['"]([^'"]+)['"])|(?:href=['"]([^'"]+)['"])/g) || [];
         const uniqueDeps = [...new Set(depMatches.map(d => { const m = d.match(/['"]([^'"]+)['"]/); return m ? m[1] : d; }))];
 
-        const missingImports = this._detectMissingImports(srcCode).map(i => ({ text: `Unresolved: '${i.path}'`, line: i.line }));
+        const missingImports = this.safeDetect('MISSING IMPORTS', () => this._detectMissingImports(srcCode)).map(i => ({ text: i.scannerFailure ? i.text : `Unresolved: '${i.path}'`, line: i.line, scannerFailure: i.scannerFailure }));
         sections.push({ label: 'MISSING IMPORTS', count: missingImports.length, items: missingImports });
 
         // --- Mobile-web footguns (Feature 5) ---
-        const mobileIssues = this._detectMobileIssues(srcCode, ext).map(i => ({ text: i.text, line: i.line }));
+        const mobileIssues = this.safeDetect('MOBILE PITFALLS', () => this._detectMobileIssues(srcCode, ext)).map(i => ({ text: i.text, line: i.line, scannerFailure: i.scannerFailure }));
         sections.push({ label: 'MOBILE PITFALLS', count: mobileIssues.length, items: mobileIssues });
 
-        // --- TODOs (informational — reminders, not defects) ---
-        const todos = this._detectTodos(srcCode);
+        // --- TODOs (informational follow-ups, not code defects) ---
+        const todos = this.safeDetect('TODO / FOLLOW-UP NOTES', () => this._detectTodos(srcCode));
+        sections.push({
+            label: 'TODO / FOLLOW-UP NOTES',
+            count: todos.length,
+            items: todos.map(todo => ({ text: todo.scannerFailure ? todo.text : `${todo.tag}: ${todo.text}`, line: todo.line, informational: !todo.scannerFailure, scannerFailure: todo.scannerFailure }))
+        });
+
+        // Normalize duplicates and attach cautious severity/confidence/root-cause metadata.
+        const enrichedSections = this.enrichSweepSections(sections);
+        sections.splice(0, sections.length, ...enrichedSections);
 
         // --- Complexity signal + trend vs. last sweep of this file ---
         Nexus.context.build(srcCode, Nexus.state.activeFile);
@@ -909,7 +1221,24 @@ auditor: {
         setCount('auditCountMobile', mobileIssues.length);
 
         // --- Render one consolidated report ---
-        const totalIssues = sections.reduce((sum, s) => sum + s.count, 0);
+        const totalIssues = sections.reduce((sum, section) => sum + section.items.filter(item => item.severity !== 'note').length, 0);
+        this.lastFullSweep = {
+            file: Nexus.state.activeFile,
+            timestamp: Date.now(),
+            total: totalIssues,
+            sections: sections.map(section => ({
+                label: section.label,
+                items: section.items.map(item => ({
+                    text: String(item.text || ''),
+                    line: item.line == null ? null : Number(item.line),
+                    severity: item.severity || 'warning',
+                    confidence: item.confidence || 'medium',
+                    rootCause: item.rootCause || 'General review',
+                    why: item.why || 'Review this finding in context.',
+                    scannerFailure: !!item.scannerFailure
+                }))
+            }))
+        };
         // Surface the total on the collapsible section's own <summary> badge
         // so a collapsed Diagnostics section still shows at a glance
         // whether anything needs attention, instead of requiring the
@@ -921,25 +1250,61 @@ auditor: {
         }
         let html = `<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">`
             + `<span style="font-weight:900; font-size:13px; color:${totalIssues === 0 ? 'var(--success)' : 'var(--danger)'};">${totalIssues === 0 ? '✔ ALL CLEAR' : totalIssues + ' TOTAL ISSUE' + (totalIssues === 1 ? '' : 'S')}</span>`
-            + `<span style="font-size:10px; opacity:0.6;">${Nexus.state.activeFile}</span>`
+            + `<span style="font-size:10px; opacity:0.6; overflow-wrap:anywhere;">${String(Nexus.state.activeFile).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}</span>`
             + `</div>`;
+
+        const allFindings = sections.flatMap(sec => sec.items.map(item => ({ ...item, section: sec.label })));
+        const severityCounts = allFindings.reduce((acc, item) => { acc[item.severity] = (acc[item.severity] || 0) + 1; return acc; }, {});
+        const causeGroups = new Map();
+        allFindings.filter(item => item.severity !== 'note').forEach(item => {
+            const group = causeGroups.get(item.rootCause) || { count: 0, lines: new Set(), confidence: item.confidence };
+            group.count++;
+            if (item.line != null) group.lines.add(item.line);
+            if (item.confidence === 'low') group.confidence = 'low';
+            causeGroups.set(item.rootCause, group);
+        });
+        if (allFindings.length) {
+            html += `<div style="display:flex; flex-wrap:wrap; gap:5px; margin:0 0 10px;">`
+                + `<span style="font-size:9px; padding:3px 6px; border-radius:5px; background:color-mix(in srgb, var(--danger) 16%, transparent);">${severityCounts.error || 0} errors</span>`
+                + `<span style="font-size:9px; padding:3px 6px; border-radius:5px; background:color-mix(in srgb, var(--accent) 16%, transparent);">${severityCounts.warning || 0} warnings</span>`
+                + `<span style="font-size:9px; padding:3px 6px; border-radius:5px; background:color-mix(in srgb, var(--gold) 16%, transparent);">${severityCounts.note || 0} notes</span>`
+                + `</div>`;
+            if (causeGroups.size) {
+                html += `<div style="padding:9px; margin-bottom:12px; border:1px solid var(--border); border-radius:7px;">`
+                    + `<div style="font-size:10px; font-weight:900; color:var(--accent); margin-bottom:6px;">LIKELY ROOT-CAUSE AREAS</div>`;
+                [...causeGroups.entries()].sort((a,b) => b[1].count - a[1].count).slice(0,6).forEach(([name, group]) => {
+                    const lineText = group.lines.size ? ` · lines ${[...group.lines].sort((a,b)=>a-b).slice(0,8).join(', ')}${group.lines.size > 8 ? '…' : ''}` : '';
+                    html += `<div style="font-size:10px; margin:4px 0; overflow-wrap:anywhere;"><strong>${name.replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]))}</strong> — ${group.count} finding${group.count === 1 ? '' : 's'}${lineText} <span style="opacity:.55;">(${group.confidence} confidence)</span></div>`;
+                });
+                html += `<div style="font-size:9px; opacity:.55; margin-top:6px;">Related symptoms are grouped heuristically; confirm the source before changing code.</div></div>`;
+            }
+        }
 
         sections.forEach(sec => {
             if (sec.count === 0) return;
-            html += `<div style="margin-bottom:10px;">`
-                + `<div style="font-size:10px; font-weight:800; color:var(--gold); margin-bottom:4px;">${sec.label} (${sec.count})</div>`;
-            sec.items.slice(0, 10).forEach(item => {
-                const clickable = item.line != null;
-                html += `<div ${clickable ? `onclick="Nexus.UI.jumpToLine(${item.line})" style="cursor:pointer;"` : ''} style="background:var(--surface); padding:6px 10px; margin-bottom:4px; border-left:3px solid var(--danger); border-radius:4px; display:flex; justify-content:space-between; align-items:center;">`
-                    + `<span style="font-size:11px;">${item.text}</span>`
-                    + (clickable ? `<span style="font-size:9px; opacity:0.6; white-space:nowrap; padding-left:6px;">LN ${item.line} →</span>` : '')
-                    + `</div>`;
+            html += `<div class="diag-finding-section" style="margin-bottom:12px;">`
+                + `<div style="font-size:10px; font-weight:800; color:var(--gold); margin-bottom:5px;">${sec.label} (${sec.count})</div>`;
+            sec.items.forEach(item => {
+                const isNote = item.severity === 'note';
+                const severityColor = item.severity === 'error' ? 'var(--danger)' : (isNote ? 'var(--gold)' : 'var(--accent)');
+                const clickable = item.line != null && Number.isFinite(Number(item.line)) && Number(item.line) > 0;
+                const safeText = String(item.text || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+                const safeRoot = String(item.rootCause || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+                const safeWhy = String(item.why || '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+                const searchText = `${sec.label} ${item.text} ${item.rootCause} ${item.why}`.toLowerCase().replace(/[&<>"']/g, ' ');
+                html += `<article class="diag-finding" data-severity="${item.severity}" data-search="${searchText.replace(/"/g, '&quot;')}" style="background:var(--surface); padding:8px 9px; margin-bottom:5px; border-left:3px solid ${severityColor}; border-radius:5px; min-width:0;">`
+                    + `<div style="display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:4px 8px; margin-bottom:4px;">`
+                    + `<span style="font-size:9px; font-weight:900; color:${severityColor};">${item.severity.toUpperCase()} · ${item.confidence.toUpperCase()} CONFIDENCE</span>`
+                    + (clickable ? `<button type="button" class="tool-btn" onclick="Nexus.UI.jumpToLine(${Number(item.line)})" style="padding:3px 7px; min-height:30px; font-size:9px;">LINE ${item.line} ↗</button>` : '')
+                    + `</div>`
+                    + `<div style="font-size:11px; overflow-wrap:anywhere;">${safeText}</div>`
+                    + `<div style="font-size:9px; color:var(--gold); margin-top:5px;">LIKELY AREA: ${safeRoot}</div>`
+                    + `<div style="font-size:10px; opacity:.72; margin-top:3px; line-height:1.45;">${safeWhy}</div>`
+                    + `</article>`;
             });
-            if (sec.items.length > 10) {
-                html += `<div style="font-size:10px; opacity:0.6; font-style:italic;">...and ${sec.items.length - 10} more.</div>`;
-            }
             html += `</div>`;
         });
+        html += `<div id="diagFilterEmpty" class="diag-empty" hidden>No findings match these filters.</div>`;
 
         if (totalIssues === 0) {
             html += `<div style="color:var(--success); font-size:11px;">Lint, HTML structure, JS syntax, CSS, orphaned IDs, and brackets are all clean.</div>`;
@@ -961,6 +1326,7 @@ auditor: {
         }
 
         document.getElementById('auditorReportBox').innerHTML = html;
+        this.filterFullSweepResults();
     },
 
     // Single-check counterpart to the LINT portion of runFullSweep, wired to
@@ -2002,36 +2368,45 @@ runCssAudit() {
    
    // 4. Welcome Message
    this.instance.writeln('\x1b[1;34m» NEXUS MATRIX TERMINAL v1.0\x1b[0m');
-   this.instance.writeln('Type \x1b[33mhelp\x1b[0m for system commands.');
+   this.instance.writeln('Type \x1b[33mhelp\x1b[0m for project commands.');
    this.instance.write('\r\n$ ');
    
    // 5. Input Handler
    this.instance.onData(e => {
-   switch (e) {
-   case '\r': // Enter
-   this.instance.write('\r\n');
-   this.processCommand(this.commandBuffer);
-   this.commandBuffer = '';
-   this.instance.write('$ ');
-   break;
-   case '\u007f': // Backspace
-   if (this.commandBuffer.length > 0) {
-   this.commandBuffer = this.commandBuffer.slice(0, -1);
-   this.instance.write('\b \b');
-   }
-   break;
-   default:
-   if (e.length === 1) { // Normal typing
-   this.commandBuffer += e;
-   this.instance.write(e);
-   }
-   }
+       if (e === '\r') {
+           this.instance.write('\r\n');
+           const command = this.commandBuffer;
+           this.commandBuffer = '';
+           this.processCommand(command).finally(() => this.instance && this.instance.write('$ '));
+           return;
+       }
+       if (e === '\u007f' || e === '\b') {
+           if (this.commandBuffer.length) {
+               const chars = Array.from(this.commandBuffer);
+               chars.pop(); this.commandBuffer = chars.join('');
+               this.instance.write('\b \b');
+           }
+           return;
+       }
+       if (e === '\u0003') { // Ctrl+C
+           this.commandBuffer = '';
+           this.instance.write('^C\r\n$ ');
+           return;
+       }
+       if (e === '\u001b[A' || e === '\u001b[B') return; // history is available in Project Console
+       // xterm sends paste and some Android IMEs as multi-character chunks.
+       // Preserve ordinary text and embedded pasted newlines safely.
+       const printable = String(e).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '');
+       if (printable) {
+           this.commandBuffer += printable.replace(/\r?\n/g, ' ');
+           this.instance.write(printable.replace(/\r?\n/g, ' '));
+       }
    });
    },
    
 async processCommand(cmd) {
     if (!cmd.trim()) return;
-    
+    if (cmd.trim().toLowerCase() === 'clear') { this.instance.clear(); return; }
     try {
         // AWAIT the shell execution so the terminal pauses for the result
         const result = await Nexus.shell.exec(cmd);
@@ -6092,9 +6467,11 @@ compressor: {
                Nexus.state.isCM6 = false; // Sync global state
                
                cmContainer.style.display = 'none';
-               cmContainer.innerHTML = ""; 
+               cmContainer.innerHTML = "";
+               if (rawTerm.parentElement) rawTerm.parentElement.style.display = 'block';
                gutter.style.display = 'block';
                rawTerm.style.display = 'block';
+               Nexus.UI.normalizeEditorRail && Nexus.UI.normalizeEditorRail();
                
                rawTerm.value = currentCode;
                Nexus.UI.updateGutter();
@@ -6871,6 +7248,8 @@ try {
 
     Nexus.editorCore.isCM6 = true;
     Nexus.state.isCM6 = true;
+    if (actualRawTerminal && actualRawTerminal.parentElement) actualRawTerminal.parentElement.style.display = 'none';
+    Nexus.UI.normalizeEditorRail && Nexus.UI.normalizeEditorRail();
     document.getElementById('footStatus').innerText = "ENGINE: CM6 ACTIVE";
     // SAVE engine preference
     Nexus.settings.update('activeEngine', 'cm6');
@@ -6929,6 +7308,7 @@ try {
     Nexus.editorCore.isCM6 = false;
     Nexus.state.isCM6 = false;
     Nexus.editorCore.view = null;
+    Nexus.UI.normalizeEditorRail && Nexus.UI.normalizeEditorRail();
     Nexus.settings.update('activeEngine', 'vanilla');
 }
            }
@@ -12844,31 +13224,54 @@ shell: {
        document.body.appendChild(toast);
        setTimeout(() => toast.remove(), 2500);
    },
+   history: [],
    commands: {
+       help: () => `divIDE PROJECT CONSOLE (not an Android/Linux OS shell)\n\nFiles: ls, tree, pwd, find <name>, cat <file>, open <file>, touch <file>, rm <file>, delete-folder <folder>\nSearch: grep <text> [file]\nProject: status, save, scan, clear\nGitHub: push [file], pull [file], pull-all, push-all, change-repo <user/repo>\n\nExamples:\n  ls\n  open app.js\n  grep "toggleEditor" app.js\n  scan\n  save\n\nCommands run inside the app's virtual project. They cannot execute Android shell commands or access the device filesystem outside files you import.`,
+       pwd: () => `/${Nexus.state.activeFile ? Nexus.state.activeFile.split('/').slice(0, -1).join('/') : ''}`,
+       status: () => `Active file: ${Nexus.state.activeFile || '(none)'}\nProject files: ${Object.keys(Nexus.state.Vfs).length}\nEditor: ${Nexus.editorCore.isCM6 ? 'CodeMirror 6' : 'Basic editor'}\nUnsaved changes: ${Nexus.state.activeFile && Nexus.state.Vfs[Nexus.state.activeFile] !== Nexus.state.lastSavedContent[Nexus.state.activeFile] ? 'yes' : 'no'}`,
+       tree: () => Object.keys(Nexus.state.Vfs).sort().map(path => path.replace(/\//g, '  /  ')).join('\n') || '(empty project)',
+       find: (args) => {
+           const query = args.join(' ').toLowerCase();
+           if (!query) return 'Usage: find <part-of-filename>';
+           const matches = Object.keys(Nexus.state.Vfs).filter(path => path.toLowerCase().includes(query));
+           return matches.length ? matches.join('\n') : `No filenames contain "${query}".`;
+       },
+       grep: (args) => {
+           const query = args[0];
+           if (!query) return 'Usage: grep <text> [file]';
+           const target = args[1];
+           const files = Object.keys(Nexus.state.Vfs).filter(path => !target || path === target);
+           const found = [];
+           files.forEach(path => {
+               const content = String(Nexus.state.Vfs[path] || '');
+               content.split('\n').forEach((line, index) => {
+                   if (line.toLowerCase().includes(query.toLowerCase())) found.push(`${path}:${index + 1}: ${line.trim().slice(0, 240)}`);
+               });
+           });
+           return found.length ? found.slice(0, 300).join('\n') + (found.length > 300 ? `\n… ${found.length - 300} more matches` : '') : `No matches for "${query}".`;
+       },
+       open: (args) => {
+           const path = args.join(' ');
+           if (!path) return 'Usage: open <filename>';
+           if (!(path in Nexus.state.Vfs)) return `File not found: ${path}`;
+           Nexus.Vfs.switchFile(path);
+           return `Opened ${path}`;
+       },
+       save: () => { Nexus.Vfs.manualSave(); return `Saved ${Nexus.state.activeFile || 'project'}.`; },
+       scan: () => {
+           if (!Nexus.state.activeFile) return 'Open a file before scanning.';
+           const panel = document.getElementById('panelRight');
+           if (panel && !panel.classList.contains('open')) Nexus.UI.toggleSidebar('right');
+           Nexus.auditor.runFullSweep();
+           const report = Nexus.auditor.lastFullSweep;
+           return report ? `${report.total} issue(s) found in ${report.file}. Open Diagnostics Hub to review or use COPY ALL ISSUES.` : 'Scan completed.';
+       },
+       clear: () => 'Console output cleared.',
        ls: () => {
            return Object.keys(Nexus.state.Vfs).join('\n') || "Vortex empty.";
        },
-       help: () => {
-           return `
-       \x1b[33mNEXUS MATRIX SHELL COMMANDS\x1b[0m
-       ---------------------------
-       \x1b[36mls\x1b[0m                List all active sectors in the Vfs
-       \x1b[36mtouch [name]\x1b[0m      Create a new file (e.g., touch style.css)
-       \x1b[36mrm [name]\x1b[0m         Delete a specific file
-       \x1b[36mdelete-folder [d]\x1b[0m Delete all files starting with a folder path
-       \x1b[36mcat [name]\x1b[0m        Print file contents to terminal
-       \x1b[36mpush [name]\x1b[0m       Commit and push a file to GitHub
-       \x1b[36mpull [name]\x1b[0m       Pull a specific file from GitHub
-       \x1b[36mpull-all\x1b[0m          Sync the entire project from GitHub
-       \x1b[36mconfig\x1b[0m            Configure env variables (e.g., config set ghToken)
-       \x1b[36mchange-repo\x1b[0m       Switch GitHub repo target
-       \x1b[36mhelp\x1b[0m              Show this command list
-       
-       *Any unrecognized command will be evaluated as raw JavaScript.*`;
-       },
-       
        touch: (args) => {
-           const path = args[0];
+           const path = args.join(' ');
            if (!path) return "Error: Specify a path.";
            if (path in Nexus.state.Vfs) return `Error: '${path}' already exists.`;
            
@@ -12892,7 +13295,7 @@ shell: {
        },
 
        rm: (args) => {
-           const path = args[0];
+           const path = args.join(' ');
            if (!path || !(path in Nexus.state.Vfs)) return "Error: File not found.";
            
            delete Nexus.state.Vfs[path];
@@ -12913,7 +13316,9 @@ shell: {
        },
 
        'delete-folder': (args) => {
-           const folderPath = args[0].endsWith('/') ? args[0] : `${args[0]}/`;
+           const requestedFolder = args.join(' ');
+           if (!requestedFolder) return 'Usage: delete-folder <folder>';
+           const folderPath = requestedFolder.endsWith('/') ? requestedFolder : `${requestedFolder}/`;
            const allFiles = Object.keys(Nexus.state.Vfs);
            const toDelete = allFiles.filter(p => p.startsWith(folderPath));
 
@@ -12938,7 +13343,7 @@ shell: {
        },
 
        cat: (args) => {
-           const path = args[0];
+           const path = args.join(' ');
            return (path in Nexus.state.Vfs) ? (Nexus.state.Vfs[path] || '(empty file)') : "Error: File not found.";
        },
 
@@ -13159,29 +13564,85 @@ shell: {
        }
    }, // Ends commands object
 
+appendConsole(text, kind = 'output') {
+    const out = document.getElementById('shellConsoleOutput');
+    if (!out) return;
+    const entry = document.createElement('div');
+    entry.className = `shell-console-entry ${kind === 'error' ? 'shell-console-error' : ''}`;
+    entry.textContent = String(text == null ? '' : text);
+    out.appendChild(entry);
+    out.scrollTop = out.scrollHeight;
+},
+
+async submitInput() {
+    const input = document.getElementById('shellInput');
+    if (!input) return;
+    const command = input.value.trim();
+    if (!command) return;
+    input.value = '';
+    this.history = this.history || [];
+    this.history.push(command);
+    this.historyIndex = this.history.length;
+    if (this.history.length > 100) this.history.shift();
+    this.appendConsole(`$ ${command}`, 'command');
+    const result = await this.exec(command);
+    if (result !== undefined && result !== '') this.appendConsole(result, /^error:|^shell fault:/i.test(String(result)) ? 'error' : 'output');
+    if (command.split(/\s+/)[0].toLowerCase() === 'clear') this.clearConsole(false);
+    input.focus();
+},
+
+handleInputKey(event) {
+    if (!event || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+    event.preventDefault();
+    this.history = this.history || [];
+    this.historyIndex = this.historyIndex == null ? this.history.length : this.historyIndex;
+    this.historyIndex = event.key === 'ArrowUp'
+        ? Math.max(0, this.historyIndex - 1)
+        : Math.min(this.history.length, this.historyIndex + 1);
+    const input = document.getElementById('shellInput');
+    if (input) {
+        input.value = this.history[this.historyIndex] || '';
+        input.setSelectionRange(input.value.length, input.value.length);
+    }
+},
+
+runQuick(command) {
+    const input = document.getElementById('shellInput');
+    if (input) input.value = command;
+    this.submitInput();
+},
+
+clearConsole(showMessage = true) {
+    const out = document.getElementById('shellConsoleOutput');
+    if (out) out.innerHTML = '';
+    if (showMessage) this.appendConsole('Console cleared. Type help for commands.');
+},
+
+showHelp() {
+    this.appendConsole(this.commands.help());
+},
+
+tokenize(command) {
+    const tokens = [];
+    String(command || '').replace(/\s*(?:"([^"]*)"|'([^']*)'|(\S+))\s*/g, (match, doubleQuoted, singleQuoted, bare) => {
+        tokens.push(doubleQuoted !== undefined ? doubleQuoted : singleQuoted !== undefined ? singleQuoted : bare);
+        return '';
+    });
+    return tokens;
+},
+
 async exec(cmdStr) {
-    // Pre-process the command string to convert ZZ -> // before parsing!
-    const cleanCmdStr = Nexus.compiler.preprocess(cmdStr);
-
-    const parts = cleanCmdStr.trim().split(/\s+/);
-    const cmdName = parts[0].toLowerCase();
-    const args = parts.slice(1);
+    const cleanCmdStr = Nexus.compiler.preprocess(String(cmdStr || '').trim());
+    if (!cleanCmdStr) return '';
+    const parts = this.tokenize(cleanCmdStr);
+    const cmdName = (parts.shift() || '').toLowerCase();
     const action = this.commands[cmdName];
-
+    if (!action) return `Unknown project command: ${cmdName}. Type help to see available commands. This is not an operating-system shell.`;
     try {
-        if (action) {
-            const result = await action(args);
-            Nexus.UI.injectChar(`\n/* $ ${cleanCmdStr} */\n/* -> ${result} */\n`);
-            return result;
-        } else {
-            // Intentional REPL fallback for the local dev terminal (same idea as
-            // a browser DevTools console) — not a vulnerability by itself, since
-            // input is local and interactive, never remote/imported content. Just
-            // make sure exec() stays reachable only from this terminal input.
-            return eval(cleanCmdStr); // Evaluates with proper slashes!
-        }
-    } catch (e) {
-        return `Shell Fault: ${e.message}`;
+        const result = await action(parts);
+        return result == null ? '' : String(result);
+    } catch (error) {
+        return `Command failed: ${error && error.message ? error.message : String(error)}`;
     }
 }
 
@@ -13189,6 +13650,31 @@ async exec(cmdStr) {
 
    
 UI: {
+    // Reassert the same three-column editor geometry after either editor
+    // engine is swapped. This avoids the hidden editor surface remaining a
+    // flex item and stealing width from the right-edge utility rail.
+    normalizeEditorRail() {
+        const view = document.getElementById('editorView');
+        const raw = document.getElementById('rawTerminal');
+        const cm = document.getElementById('cm6Container');
+        const rail = document.getElementById('utilityBar');
+        if (!view || !rail) return;
+        view.style.display = 'flex';
+        view.style.flexDirection = 'row';
+        view.style.alignItems = 'stretch';
+        if (raw && raw.parentElement) raw.parentElement.style.display = Nexus.editorCore.isCM6 ? 'none' : 'block';
+        if (cm) cm.style.display = Nexus.editorCore.isCM6 ? 'block' : 'none';
+        rail.classList.add('util-docked', 'util-vertical');
+        rail.style.position = 'relative';
+        rail.style.left = 'auto'; rail.style.right = 'auto';
+        rail.style.top = 'auto'; rail.style.bottom = 'auto';
+        const railWidth = rail.classList.contains('util-collapsed') ? 22 : 46;
+        rail.style.flex = `0 0 ${railWidth}px`;
+        rail.style.width = `${railWidth}px`;
+        rail.style.marginLeft = 'auto';
+        rail.style.order = '99';
+    },
+
     // Update your boot function to be completely non-blocking and guarded
     // Inside Nexus.UI
     async boot() { 

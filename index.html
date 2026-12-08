@@ -527,6 +527,8 @@
             <summary>Check<span class="diag-badge" id="diagBadgeCore">0</span></summary>
             <div class="diag-body">
                 <button class="tool-btn btn-accent" style="width:100%; padding:14px; font-weight:900; letter-spacing:0.5px;" onclick="Nexus.auditor.runFullSweep()">🔍 RUN FULL SWEEP</button>
+                <button class="tool-btn" style="width:100%; padding:10px; margin-top:6px; font-weight:800;" onclick="Nexus.auditor.runDiagnosticSelfTests()">🧪 TEST DIAGNOSTIC SCANNERS</button>
+                <div id="diagTestResults" class="diag-test-results" hidden aria-live="polite"></div>
 
                 <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:12px 0 5px;">RESULTS BY CATEGORY — tap to run just one</div>
                 <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px;">
@@ -544,9 +546,19 @@
                 <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 4px;">
                     <span id="auditorModeTitle" style="font-size:10px; font-weight:800; letter-spacing:0.5px; color:var(--accent);">RESULTS</span>
                     <span style="display:flex; gap:6px;">
-                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.copyBox('auditorReportBox','RESULTS')" data-filter-ignore>COPY</button>
+                        <button class="tool-btn btn-accent" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.copyAllIssues()" data-filter-ignore>COPY ALL ISSUES</button>
                         <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.clearAuditor()" data-filter-ignore>CLEAR</button>
                     </span>
+                </div>
+                <div class="diag-filter-row" aria-label="Filter diagnostic findings">
+                    <input id="diagIssueSearch" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Search findings, lines, or likely causes…" oninput="Nexus.auditor.filterFullSweepResults()" aria-label="Search diagnostic findings">
+                    <select id="diagSeverityFilter" onchange="Nexus.auditor.filterFullSweepResults()" aria-label="Filter by severity">
+                        <option value="all">All levels</option>
+                        <option value="error">Errors</option>
+                        <option value="warning">Warnings</option>
+                        <option value="note">Notes</option>
+                    </select>
+                    <span id="diagVisibleCount" class="diag-visible-count">0 shown</span>
                 </div>
                 <section class="diag-results" aria-label="Diagnostic scan results">
                     <div class="diag-results-head">
@@ -749,11 +761,28 @@
 
 
 
-    <div id="shellSlide">
-        <span style="color:var(--accent); font-family:monospace; font-weight:bold; font-size:18px; margin-right:10px;">&gt;</span>
-        <input type="text" id="shellInput" placeholder="Execute command..." onkeydown="if(event.key === 'Enter') { Nexus.shell.exec(this.value); this.value=''; }">
-        <button class="close-x" title="Close" aria-label="Close" onclick="Nexus.UI.toggleSlide('shell')" style="position:absolute; top:10px; right:15px; z-index:10;">&times;</button>
-    </div>
+    <section id="shellSlide" aria-label="Project command console">
+        <div class="shell-console-head">
+            <div><strong>PROJECT CONSOLE</strong><small>Commands operate inside this project — not Android's operating system.</small></div>
+            <div class="shell-console-actions">
+                <button type="button" class="tool-btn" onclick="Nexus.shell.showHelp()">HELP</button>
+                <button type="button" class="tool-btn" onclick="Nexus.shell.clearConsole()">CLEAR</button>
+                <button class="close-x" title="Close" aria-label="Close" onclick="Nexus.UI.toggleSlide('shell')">&times;</button>
+            </div>
+        </div>
+        <div id="shellConsoleOutput" role="log" aria-live="polite" aria-relevant="additions text"><div class="shell-console-welcome">Project console ready. Try <b>help</b>, <b>ls</b>, <b>open app.js</b>, or <b>scan</b>.</div></div>
+        <div class="shell-quick-actions">
+            <button type="button" class="tool-btn" onclick="Nexus.shell.runQuick('ls')">FILES</button>
+            <button type="button" class="tool-btn" onclick="Nexus.shell.runQuick('status')">STATUS</button>
+            <button type="button" class="tool-btn" onclick="Nexus.shell.runQuick('scan')">SCAN</button>
+            <button type="button" class="tool-btn" onclick="Nexus.shell.runQuick('save')">SAVE</button>
+        </div>
+        <form class="shell-command-row" onsubmit="event.preventDefault(); Nexus.shell.submitInput();">
+            <span aria-hidden="true">$</span>
+            <input type="text" id="shellInput" placeholder="Enter a project command…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" onkeydown="Nexus.shell.handleInputKey(event)">
+            <button type="submit" class="tool-btn btn-accent">RUN</button>
+        </form>
+    </section>
 <div id="regexSlide">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <span style="color:#a371f7; font-weight:900; font-family:monospace; font-size:14px;">/.* REGEX PLAYGROUND .*/</span>
@@ -987,18 +1016,20 @@
                     </ul>
                 </div>
 
-                <div class="man-h1" style="color:var(--accent); font-size:18px; border-bottom:2px solid var(--accent); margin-top:30px; margin-bottom:15px;">8. TERMINAL COMMANDS</div>
-                <div class="man-p">Type into the command slider:
+                <div class="man-h1" style="color:var(--accent); font-size:18px; border-bottom:2px solid var(--accent); margin-top:30px; margin-bottom:15px;">8. PROJECT CONSOLE &amp; TERMINAL</div>
+                <div class="man-p">The Project Console runs commands against the files inside divIDE. It is <b>not</b> an Android/Linux operating-system shell; browser security does not allow a PWA to execute arbitrary device commands or access files outside the project you import. Useful commands:
                     <ul style="padding-left:20px; font-family:monospace; font-size:11px; margin-top:5px; background:var(--bg); padding:10px; border-radius:8px;">
-                        <li><b>ls</b> — list all project files.</li>
-                        <li><b>touch [filename]</b> — create a new file.</li>
-                        <li><b>rm [filename]</b> — delete a file.</li>
+                        <li><b>help</b> — show available commands and examples.</li>
+                        <li><b>ls</b> / <b>tree</b> — list project files.</li>
+                        <li><b>open [filename]</b> — open a project file.</li>
+                        <li><b>find [text]</b> — find filenames containing text.</li>
+                        <li><b>grep "text" [filename]</b> — search file contents.</li>
                         <li><b>cat [filename]</b> — print a file's contents.</li>
-                        <li><b>clear</b> — wipe the current editor content.</li>
-                        <li><b>push [filename] [commit message]</b> — push a file to GitHub.</li>
-                        <li><b>pull [filename]</b> — pull a single file from GitHub.</li>
-                        <li><b>pull-all</b> — sync the entire project from GitHub.</li>
-                        <li><b>config set ghToken/ghRepo [value]</b>, <b>change-repo [user/repo]</b> — same settings as the GitHub Sync panel, from the terminal.</li>
+                        <li><b>touch [filename]</b> / <b>rm [filename]</b> — create or delete a project file.</li>
+                        <li><b>status</b> — show active file, engine, and unsaved state.</li>
+                        <li><b>scan</b> — run the full diagnostics sweep.</li>
+                        <li><b>save</b> — save the active file; <b>clear</b> clears console output only.</li>
+                        <li><b>push</b>, <b>pull</b>, <b>pull-all</b>, <b>push-all</b> — GitHub sync commands.</li>
                     </ul>
                 </div>
 
@@ -1825,7 +1856,7 @@
     </div>
 <div id="panelTerminal" class="side-panel right-p">
     <div class="p-head">
-        <span>MATRIX TERMINAL</span>
+        <span>PROJECT TERMINAL</span>
         <button class="close-x" title="Close" aria-label="Close" onclick="Nexus.Terminal.toggle()">×</button>
     </div>
     <div id="xtermContainer" style="flex: 1; background: #0d1117; padding: 10px; overflow: hidden;"></div>
@@ -1887,8 +1918,8 @@
 <div style="display: flex; gap: 6px; padding-right: 6px; align-items: center;">
     <button class="sleek-btn" onclick="Nexus.UI.toggleDrawer('searchDrawer')" style="background: rgba(121, 192, 255, 0.1); border-color: var(--accent);" title="Find &amp; Replace" aria-label="Open find and replace">🔍</button>
     <button class="sleek-btn" onclick="Nexus.UI.toggleDrawer('writerDrawer')" style="background: rgba(255, 193, 7, 0.1); border-color: var(--warning);" title="Boilerplate Architect" aria-label="Open boilerplate snippet writer">✍️</button>
-    <button class="sleek-btn" onclick="Nexus.UI.toggleSlide('shell')" title="Command Shell" aria-label="Toggle command shell">⌨️</button>
-    <button class="sleek-btn" onclick="Nexus.Terminal.toggle()" title="Terminal" aria-label="Toggle terminal">📟</button>
+    <button class="sleek-btn" onclick="Nexus.UI.toggleSlide('shell')" title="Project Console" aria-label="Open project command console">⌨️</button>
+    <button class="sleek-btn" onclick="Nexus.Terminal.toggle()" title="Project Terminal — app commands only" aria-label="Open project terminal emulator">📟</button>
     <button class="sleek-btn" onclick="Nexus.UI.toggleWidget('utilityBar')" title="Utility Bar" aria-label="Toggle utility bar">🛠️</button>
 </div>
     </div>

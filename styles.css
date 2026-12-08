@@ -852,30 +852,54 @@
     }
     #diagHub.open { transform: translateY(0); }
 
-    #shellSlide { 
-        position: fixed; 
-        bottom: 0; left: 0; right: 0; 
-        height: 100px; 
-        background: var(--surface); 
-        border-top: 4px solid var(--accent); 
-        z-index: var(--z-shell); 
-        transform: translateY(105%); 
-        transition: transform 0.3s ease; 
-        display: flex; 
-        align-items: center; 
-        padding: 0 20px; 
-        box-shadow: 0 -10px 40px rgba(0,0,0,0.8); 
+    #shellSlide {
+        position: fixed;
+        bottom: 0; left: 0; right: 0;
+        height: min(58dvh, 560px);
+        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px);
+        background: var(--panel);
+        border-top: 3px solid var(--accent);
+        z-index: var(--z-shell);
+        transform: translateY(105%);
+        transition: transform 0.28s ease;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
+        box-sizing: border-box;
+        box-shadow: 0 -10px 40px rgba(0,0,0,0.8);
+        overflow: hidden;
     }
     #shellSlide.open { transform: translateY(0); }
-    #shellInput { 
-        flex: 1; 
-        background: transparent; 
-        border: none; 
-        color: var(--text); 
-        font-family: monospace; 
-        font-size: 18px; 
-        outline: none; 
-        user-select: text !important;
+    .shell-console-head, .shell-console-actions, .shell-command-row, .shell-quick-actions {
+        display: flex; align-items: center; gap: 7px; min-width: 0;
+    }
+    .shell-console-head { justify-content: space-between; flex: 0 0 auto; }
+    .shell-console-head strong { display:block; color:var(--accent); font:800 12px/1.3 var(--font-UI); letter-spacing:.7px; }
+    .shell-console-head small { display:block; color:var(--text); opacity:.58; font:10px/1.35 var(--font-UI); margin-top:2px; }
+    .shell-console-actions { flex-shrink:0; }
+    .shell-console-actions .tool-btn, .shell-quick-actions .tool-btn { min-height:34px; padding:5px 8px; font-size:10px; }
+    #shellConsoleOutput {
+        flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain;
+        -webkit-overflow-scrolling:touch; background:#0b1017; color:#d6deeb;
+        border:1px solid var(--border); border-radius:8px; padding:10px;
+        font:11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        white-space:pre-wrap; overflow-wrap:anywhere;
+    }
+    .shell-console-entry { margin:0 0 8px; white-space:pre-wrap; overflow-wrap:anywhere; }
+    .shell-console-command { color:#79c0ff; }
+    .shell-console-error { color:#ff7b72; }
+    .shell-console-welcome { color:#8b949e; }
+    .shell-quick-actions { flex:0 0 auto; overflow-x:auto; }
+    .shell-command-row { flex:0 0 auto; background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:4px 6px 4px 10px; }
+    .shell-command-row > span { color:var(--success); font:700 15px monospace; }
+    #shellInput { flex:1; min-width:0; width:100%; border:0; outline:0; background:transparent; color:var(--text); font:16px/1.4 ui-monospace, monospace; padding:8px 4px; }
+    .shell-command-row button { min-height:40px; }
+    @media (max-width:380px) {
+        #shellSlide { padding-left:8px; padding-right:8px; }
+        .shell-console-head small { max-width:185px; }
+        .shell-console-actions { gap:3px; }
+        .shell-console-actions .tool-btn { padding:4px 6px; }
     }
 
     /* --- 5. MODALS --- */
@@ -1720,3 +1744,74 @@
     .diag-tile:hover, .diag-tile:active { background: var(--surface); }
     .diag-tile-l { font-size: 8px; font-weight: 800; letter-spacing: 0.5px; }
     .diag-tile-n { font-size: 15px; font-weight: 900; line-height: 1; }
+
+/* Android file explorer: long paths and filenames must wrap inside the row,
+   never push the rename/delete controls off-screen or collapse into unreadable slivers. */
+#panelLeft .item-row { min-width:0; gap:8px; padding:12px 10px; }
+#panelLeft .item-row > span:first-child { flex:1 1 auto; min-width:0; white-space:normal; overflow-wrap:anywhere; word-break:break-word; line-height:1.4; }
+#panelLeft .item-row > div { flex:0 0 auto; gap:10px !important; }
+#panelLeft .tree-folder-row { min-width:0; overflow-wrap:anywhere; }
+#panelLeft .tree-folder-row > span:nth-child(3) { min-width:0; overflow-wrap:anywhere; word-break:break-word; }
+#accordionRoot, #accordionRoot * { box-sizing:border-box; }
+
+/* Keep the right-edge tool rail pinned to the right in both editor engines. */
+#editorView { display:flex; flex-direction:row; align-items:stretch; min-width:0; }
+#editorView > div:nth-child(2) { flex:1 1 0%; min-width:0; }
+#editorView > #cm6Container { flex:1 1 0%; min-width:0; }
+#editorView > #utilityBar.util-docked { order:99; flex:0 0 46px; width:46px !important; min-width:46px; max-width:46px; margin-left:auto; align-self:stretch; position:relative !important; inset:auto !important; }
+#editorView > #utilityBar.util-docked.util-collapsed { flex-basis:22px; width:22px !important; min-width:22px; max-width:22px; }
+
+/* Diagnostics: fast client-side filtering of the most recent full sweep. */
+#panelRight .diag-filter-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(94px, 112px);
+    gap: 6px;
+    align-items: center;
+    margin: 8px 0 4px;
+    min-width: 0;
+}
+#panelRight #diagIssueSearch,
+#panelRight #diagSeverityFilter {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    min-height: 42px;
+    padding: 8px 9px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text);
+    font: 12px/1.3 var(--font-UI);
+}
+#panelRight #diagIssueSearch { font-size: 16px; }
+#panelRight .diag-visible-count {
+    grid-column: 1 / -1;
+    justify-self: end;
+    color: var(--text);
+    opacity: .58;
+    font: 10px/1.3 var(--font-UI);
+}
+#panelRight .diag-finding[hidden],
+#panelRight .diag-finding-section[hidden],
+#panelRight #diagFilterEmpty[hidden] {
+    display: none !important;
+}
+#panelRight .diag-finding button { touch-action: manipulation; }
+@media (max-width: 390px) {
+    #panelRight .diag-filter-row { grid-template-columns: minmax(0, 1fr) 96px; }
+    #panelRight #diagSeverityFilter { padding-inline: 5px; font-size: 11px; }
+}
+
+
+/* Diagnostic scanner regression test report */
+#panelRight .diag-test-results { margin: 8px 0 10px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); max-height: 42vh; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+#panelRight .diag-test-summary { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px 10px; padding-bottom:8px; margin-bottom:6px; border-bottom:1px solid var(--border); font-size:10px; }
+#panelRight .diag-test-summary strong { color:var(--success); }
+#panelRight .diag-test-summary span { opacity:.7; }
+#panelRight .diag-test-row { display:flex; gap:8px; align-items:flex-start; padding:6px 2px; border-bottom:1px solid color-mix(in srgb, var(--border) 55%, transparent); font-size:10px; }
+#panelRight .diag-test-row:last-child { border-bottom:0; }
+#panelRight .diag-test-row > span { font-weight:900; min-width:14px; }
+#panelRight .diag-test-row.is-pass > span { color:var(--success); }
+#panelRight .diag-test-row.is-fail > span { color:var(--danger); }
+#panelRight .diag-test-row strong, #panelRight .diag-test-row small { display:block; overflow-wrap:anywhere; }
+#panelRight .diag-test-row small { margin-top:2px; opacity:.68; line-height:1.4; font-size:9px; }
