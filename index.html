@@ -159,8 +159,6 @@
             <button class="tool-btn" onclick="Nexus.UI.injectChar('\t')" title="Insert Tab" aria-label="Insert tab">→|</button>
             <button class="tool-btn" onclick="Nexus.tools.outdentLine()" title="Outdent Line" aria-label="Outdent line">|←</button>
             <button class="tool-btn" onclick="Nexus.tools.selectAll()" title="Select All" aria-label="Select all">⬚</button>
-            <button class="tool-btn" type="button" onclick="Nexus.MobileEdit.run('selectLine')" title="Select current line" aria-label="Select current line">LINE</button>
-            <button class="tool-btn" type="button" onclick="Nexus.MobileEdit.run('selectWord')" title="Select word at cursor" aria-label="Select word at cursor">WORD</button>
             <button class="tool-btn" onclick="document.execCommand('cut')" title="Cut" aria-label="Cut">✂️</button>
             <button class="tool-btn" onclick="document.execCommand('copy')" title="Copy" aria-label="Copy">⧉</button>
             <button class="tool-btn" onclick="Nexus.tools.clipboard('paste')" title="Paste" aria-label="Paste">📋</button>
@@ -288,10 +286,9 @@
     <div style="position: relative; flex: 1; overflow: hidden; background: var(--bg);">
         <div id="highlightBackdrop" style="position: absolute; inset: 0; padding: 15px; padding-bottom: 50vh; font-family: 'Courier New', monospace; font-size: 14px; line-height: 22px; white-space: pre-wrap; word-wrap: break-word; color: transparent; pointer-events: none; z-index: 0; overflow: hidden;"></div>
         
-        <textarea id="rawTerminal" style="position: relative; z-index: 1; background: transparent; width: 100%; height: 100%; touch-action: manipulation;" readonly inputmode="none" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" data-gramm="false" placeholder="VORTEX EMPTY. Load or create a new file."></textarea>
+        <textarea id="rawTerminal" style="position: relative; z-index: 1; background: transparent; width: 100%; height: 100%; touch-action: manipulation;" readonly inputmode="none" spellcheck="false" autocomplete="off" placeholder="VORTEX EMPTY. Load or create a new file."></textarea>
     </div>
     <div id="cm6Container" style="display: none; flex: 1; overflow: auto; background: var(--bg); font-family: monospace; font-size: 14px;"></div>
-
 
     <div id="utilityBar" class="floating-widget util-vertical util-docked">
         <div class="util-grip" onmousedown="Nexus.UI.scrubStart(event)" ontouchstart="Nexus.UI.scrubStart(event)" title="Tap to collapse/expand — press and drag to scroll fast" aria-label="Collapse or expand utility bar, or drag to scroll"></div>
@@ -509,7 +506,7 @@
          Typing two letters beats scrolling every time. -->
     <div style="padding:10px 10px 0; flex-shrink:0;">
         <div style="position:relative;">
-            <input type="text" id="toolFilter" class="sleek-input" placeholder="Search tools across tabs…"
+            <input type="text" id="toolFilter" class="sleek-input" placeholder="Filter tools…"
                    autocomplete="off" autocapitalize="off" spellcheck="false"
                    oninput="Nexus.UI.filterTools(this.value)"
                    onkeydown="if(event.key==='Escape'){event.preventDefault();Nexus.UI.clearToolFilter();}"
@@ -522,75 +519,43 @@
 
     <div class="p-body" style="padding: 10px; display: flex; flex-direction: column; gap: 8px;">
 
-        <nav class="tool-tab-bar" role="tablist" aria-label="Tool categories">
-            <button type="button" class="tool-tab active" id="toolTabDiagnostics" role="tab" aria-selected="true" aria-controls="toolPanelDiagnostics" onclick="Nexus.UI.setToolTab('diagnostics')">🩺 Diagnostics</button>
-            <button type="button" class="tool-tab" id="toolTabCode" role="tab" aria-selected="false" aria-controls="toolPanelCode" onclick="Nexus.UI.setToolTab('code')">⌨️ Code</button>
-            <button type="button" class="tool-tab" id="toolTabProject" role="tab" aria-selected="false" aria-controls="toolPanelProject" onclick="Nexus.UI.setToolTab('project')">🧰 Project</button>
-        </nav>
-        <div id="toolPanelDiagnostics" class="tool-tab-panel active" role="tabpanel" aria-labelledby="toolTabDiagnostics">
-
         <!-- ============ 1. CHECK — what's wrong with this? ============ -->
-        <section class="diag-section diag-main-section" data-tools data-tool-tab="diagnostics">
-            <div class="diag-main-heading">
-                <div><strong>DIAGNOSTICS</strong><small>Scan the project, inspect findings, and run focused checks.</small></div>
-                <span class="diag-badge show" id="diagBadgeCore">0</span>
-            </div>
+        <details class="diag-section" open data-tools>
+            <summary>Check<span class="diag-badge" id="diagBadgeCore">0</span></summary>
             <div class="diag-body">
                 <button class="tool-btn btn-accent" style="width:100%; padding:14px; font-weight:900; letter-spacing:0.5px;" onclick="Nexus.auditor.runFullSweep()">🔍 RUN FULL SWEEP</button>
-                <button class="tool-btn" style="width:100%; padding:10px; margin-top:6px; font-weight:800;" onclick="Nexus.auditor.runDiagnosticSelfTests()">🧪 TEST DIAGNOSTIC SCANNERS</button>
-                <div id="diagTestResults" class="diag-test-results" hidden aria-live="polite"></div>
-
-                <!-- Results stay near the scan controls so they are visible without scrolling past every tool. -->
-                <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 4px;">
-                    <span id="auditorModeTitle" style="font-size:10px; font-weight:800; letter-spacing:0.5px; color:var(--accent);">RESULTS</span>
-                    <span style="display:flex; gap:6px;">
-                        <button class="tool-btn btn-accent" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.copyAllIssues()" data-filter-ignore>COPY ALL ISSUES</button>
-                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.clearAuditor()" data-filter-ignore>CLEAR</button>
-                    </span>
-                </div>
-                <div class="diag-filter-row" aria-label="Filter diagnostic findings">
-                    <input id="diagIssueSearch" type="search" inputmode="search" autocomplete="off" spellcheck="false" placeholder="Search findings, lines, or likely causes…" oninput="Nexus.auditor.filterFullSweepResults()" aria-label="Search diagnostic findings">
-                    <select id="diagSeverityFilter" onchange="Nexus.auditor.filterFullSweepResults()" aria-label="Filter by severity">
-                        <option value="all">All levels</option>
-                        <option value="error">Errors</option>
-                        <option value="warning">Warnings</option>
-                        <option value="note">Notes</option>
-                    </select>
-                    <span id="diagVisibleCount" class="diag-visible-count">0 shown</span>
-                </div>
-                <section class="diag-results" aria-label="Diagnostic scan results">
-                    <div class="diag-results-head">
-                        <span>SCAN OUTPUT</span>
-                        <span class="diag-results-hint">Tap a finding with a line number to jump to it</span>
-                    </div>
-                    <div id="auditorReportBox" class="diag-report" role="log" aria-live="polite" aria-relevant="additions text" tabindex="0">
-                        <div class="diag-empty">Ready. Run a full sweep or choose a scan above.</div>
-                    </div>
-                </section>
 
                 <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:12px 0 5px;">RESULTS BY CATEGORY — tap to run just one</div>
                 <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px;">
-                    <button type="button" class="slab diag-tile" aria-label="Run JavaScript audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runJsAudit()"><span class="diag-tile-l" style="color:var(--danger);">JS</span><span id="auditCountJs" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run HTML audit" data-langs="html,htm" onclick="Nexus.auditor.runHtmlAudit()"><span class="diag-tile-l" style="color:var(--gold);">HTML</span><span id="auditCountHtml" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run CSS audit" data-langs="css,scss,sass,less" onclick="Nexus.auditor.runCssAudit()"><span class="diag-tile-l" style="color:var(--accent);">CSS</span><span id="auditCountCss" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run lint audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runLintCard()"><span class="diag-tile-l" style="color:var(--success);">LINT</span><span id="auditCountLint" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run ID and orphan audit" data-langs="html,htm,js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runOrphanAudit()"><span class="diag-tile-l" style="color:var(--gold);">IDS</span><span id="auditCountOrphans" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run bracket audit" onclick="Nexus.auditor.runBracketsCard()"><span class="diag-tile-l" style="color:var(--danger);">{ }</span><span id="auditCountBrackets" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run missing imports audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runMissingImportsAudit()"><span class="diag-tile-l" style="color:var(--danger);">LINKS</span><span id="auditCountMissingImports" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run mobile compatibility audit" onclick="Nexus.auditor.runMobileAudit()"><span class="diag-tile-l" style="color:var(--gold);">MOBILE</span><span id="auditCountMobile" class="diag-tile-n">0</span></button>
-                    <button type="button" class="slab diag-tile" aria-label="Run TODO scan" onclick="Nexus.auditor.runTodoScan()"><span class="diag-tile-l" style="color:var(--success);">TODO</span><span id="auditCountTodo" class="diag-tile-n">0</span></button>
+                    <div class="slab diag-tile" onclick="Nexus.auditor.runJsAudit()"><span class="diag-tile-l" style="color:var(--danger);">JS</span><span id="auditCountJs" class="diag-tile-n">0</span></div>
+                    <div class="slab diag-tile" onclick="Nexus.auditor.runHtmlAudit()"><span class="diag-tile-l" style="color:var(--gold);">HTML</span><span id="auditCountHtml" class="diag-tile-n">0</span></div>
+                    <div class="slab diag-tile" onclick="Nexus.auditor.runCssAudit()"><span class="diag-tile-l" style="color:var(--accent);">CSS</span><span id="auditCountCss" class="diag-tile-n">0</span></div>
+                    <div class="slab diag-tile" onclick="Nexus.auditor.runLintCard()"><span class="diag-tile-l" style="color:var(--success);">LINT</span><span id="auditCountLint" class="diag-tile-n">0</span></div>
+                    <div class="slab diag-tile" onclick="Nexus.auditor.runOrphanAudit()"><span class="diag-tile-l" style="color:var(--gold);">IDS</span><span id="auditCountOrphans" class="diag-tile-n">0</span></div>
+                    <div class="slab diag-tile" onclick="Nexus.auditor.runBracketsCard()"><span class="diag-tile-l" style="color:var(--danger);">{ }</span><span id="auditCountBrackets" class="diag-tile-n">0</span></div>
+                    <div class="slab diag-tile" onclick="Nexus.auditor.runMissingImportsAudit()"><span class="diag-tile-l" style="color:var(--danger);">LINKS</span><span id="auditCountMissingImports" class="diag-tile-n">0</span></div>
+                    <div class="slab diag-tile" onclick="Nexus.auditor.runMobileAudit()"><span class="diag-tile-l" style="color:var(--gold);">MOBILE</span><span id="auditCountMobile" class="diag-tile-n">0</span></div>
+                    <div class="slab diag-tile" onclick="Nexus.auditor.runTodoScan()"><span class="diag-tile-l" style="color:var(--success);">TODO</span><span id="auditCountTodo" class="diag-tile-n">0</span></div>
                 </div>
 
+                <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 4px;">
+                    <span id="auditorModeTitle" style="font-size:10px; font-weight:800; letter-spacing:0.5px; color:var(--accent);">RESULTS</span>
+                    <span style="display:flex; gap:6px;">
+                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.copyBox('auditorReportBox','RESULTS')">COPY</button>
+                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.clearAuditor()">CLEAR</button>
+                    </span>
+                </div>
+                <div id="auditorReportBox" style="min-height:200px; max-height:65vh; overflow:auto; background:#0f1218; border:1px solid var(--border); border-radius:6px; padding:10px; font-family:monospace; font-size:11px; line-height:1.5; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
+                    Run a sweep, or tap a category above.
+                </div>
 
                 <label style="display:flex; align-items:center; gap:8px; font-size:10px; opacity:0.75; margin-top:8px;">
-                    <input type="checkbox" id="diagFilterToggle" onchange="Nexus.UI.toggleDiagFilter && Nexus.UI.toggleDiagFilter(this.checked)" style="width:15px; height:15px;">
-                    Dim tools that do not match the open file
+                    <input type="checkbox" id="diagFilterToggle" onchange="Nexus.auditor.toggleDiagFilter && Nexus.auditor.toggleDiagFilter(this.checked)" style="width:15px; height:15px;">
+                    Only show issues for the open file
                 </label>
             </div>
-        </section>
-        </div><!-- /toolPanelDiagnostics -->
+        </details>
 
-        <div id="toolPanelCode" class="tool-tab-panel" role="tabpanel" aria-labelledby="toolTabCode" hidden>
         <!-- ============ 2. UNDERSTAND — how does this fit together? ==== -->
         <details class="diag-section" data-tools>
             <summary>Understand</summary>
@@ -616,16 +581,16 @@
                 <div class="grid-2">
                     <button class="tool-btn" onclick="Nexus.UI.runPrettier()">✨ Prettier</button>
                     <button class="tool-btn" onclick="Nexus.UI.runJSBeautify()">🧼 Beautify</button>
-                    <button class="tool-btn" onclick="Nexus.Sentinel.formatJSON()" data-langs="json">{ } Format JSON</button>
-                    <button class="tool-btn" onclick="Nexus.Sentinel.formatSQL()" data-langs="sql">🗃️ Format SQL</button>
-                    <button class="tool-btn" onclick="Nexus.Sentinel.validateYAML()" data-langs="yaml,yml">✓ Check YAML</button>
+                    <button class="tool-btn" onclick="Nexus.Sentinel.formatJSON()">{ } Format JSON</button>
+                    <button class="tool-btn" onclick="Nexus.Sentinel.formatSQL()">🗃️ Format SQL</button>
+                    <button class="tool-btn" onclick="Nexus.Sentinel.validateYAML()">✓ Check YAML</button>
                     <button class="tool-btn" onclick="Nexus.converters.jsonMin()">⊟ Minify JSON</button>
                 </div>
 
                 <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:12px 0 5px;">REORGANISE</div>
                 <div class="grid-2">
-                    <button class="tool-btn" onclick="Nexus.defrag.runJS()" data-langs="js,mjs,jsx">🧹 Sort JS blocks</button>
-                    <button class="tool-btn" onclick="Nexus.defrag.sequenceHTML()" data-langs="html,htm">🧹 Sort HTML</button>
+                    <button class="tool-btn" onclick="Nexus.defrag.runJS()">🧹 Sort JS blocks</button>
+                    <button class="tool-btn" onclick="Nexus.defrag.sequenceHTML()">🧹 Sort HTML</button>
                     <button class="tool-btn" onclick="Nexus.converters.sortLines()">↕️ Sort lines</button>
                     <button class="tool-btn" onclick="Nexus.converters.sortUnique()">↕️ Sort + dedupe</button>
                     <button class="tool-btn" onclick="Nexus.converters.lineEndings('lf')">↵ To LF</button>
@@ -715,9 +680,7 @@
                 </div>
             </div>
         </details>
-        </div><!-- /toolPanelCode -->
 
-        <div id="toolPanelProject" class="tool-tab-panel" role="tabpanel" aria-labelledby="toolTabProject" hidden>
         <!-- ============ 5. PROJECT — across many files =============== -->
         <details class="diag-section" data-tools>
             <summary>Whole project</summary>
@@ -768,7 +731,6 @@
                 <div id="diagOut" class="mini-console" style="min-height:100px; max-height:45vh; overflow-y:auto; overflow-x:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">[System Standby]</div>
             </div>
         </details>
-        </div><!-- /toolPanelProject -->
 
         <div id="utilMirrorContainer"></div>
     </div>
@@ -778,28 +740,11 @@
 
 
 
-    <section id="shellSlide" aria-label="Project command console">
-        <div class="shell-console-head">
-            <div><strong>PROJECT CONSOLE</strong><small>Commands operate inside this project — not Android's operating system.</small></div>
-            <div class="shell-console-actions">
-                <button type="button" class="tool-btn" onclick="Nexus.shell.showHelp()">HELP</button>
-                <button type="button" class="tool-btn" onclick="Nexus.shell.clearConsole()">CLEAR</button>
-                <button class="close-x" title="Close" aria-label="Close" onclick="Nexus.UI.toggleSlide('shell')">&times;</button>
-            </div>
-        </div>
-        <div id="shellConsoleOutput" role="log" aria-live="polite" aria-relevant="additions text"><div class="shell-console-welcome">Project console ready. Try <b>help</b>, <b>ls</b>, <b>open app.js</b>, or <b>scan</b>.</div></div>
-        <div class="shell-quick-actions">
-            <button type="button" class="tool-btn" onclick="Nexus.shell.runQuick('ls')">FILES</button>
-            <button type="button" class="tool-btn" onclick="Nexus.shell.runQuick('status')">STATUS</button>
-            <button type="button" class="tool-btn" onclick="Nexus.shell.runQuick('scan')">SCAN</button>
-            <button type="button" class="tool-btn" onclick="Nexus.shell.runQuick('save')">SAVE</button>
-        </div>
-        <form class="shell-command-row" onsubmit="event.preventDefault(); Nexus.shell.submitInput();">
-            <span aria-hidden="true">$</span>
-            <input type="text" id="shellInput" placeholder="Enter a project command…" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" onkeydown="Nexus.shell.handleInputKey(event)">
-            <button type="submit" class="tool-btn btn-accent">RUN</button>
-        </form>
-    </section>
+    <div id="shellSlide">
+        <span style="color:var(--accent); font-family:monospace; font-weight:bold; font-size:18px; margin-right:10px;">&gt;</span>
+        <input type="text" id="shellInput" placeholder="Execute command..." onkeydown="if(event.key === 'Enter') { Nexus.shell.exec(this.value); this.value=''; }">
+        <button class="close-x" title="Close" aria-label="Close" onclick="Nexus.UI.toggleSlide('shell')" style="position:absolute; top:10px; right:15px; z-index:10;">&times;</button>
+    </div>
 <div id="regexSlide">
     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
         <span style="color:#a371f7; font-weight:900; font-family:monospace; font-size:14px;">/.* REGEX PLAYGROUND .*/</span>
@@ -1033,20 +978,18 @@
                     </ul>
                 </div>
 
-                <div class="man-h1" style="color:var(--accent); font-size:18px; border-bottom:2px solid var(--accent); margin-top:30px; margin-bottom:15px;">8. PROJECT CONSOLE &amp; TERMINAL</div>
-                <div class="man-p">The Project Console runs commands against the files inside divIDE. It is <b>not</b> an Android/Linux operating-system shell; browser security does not allow a PWA to execute arbitrary device commands or access files outside the project you import. Useful commands:
+                <div class="man-h1" style="color:var(--accent); font-size:18px; border-bottom:2px solid var(--accent); margin-top:30px; margin-bottom:15px;">8. TERMINAL COMMANDS</div>
+                <div class="man-p">Type into the command slider:
                     <ul style="padding-left:20px; font-family:monospace; font-size:11px; margin-top:5px; background:var(--bg); padding:10px; border-radius:8px;">
-                        <li><b>help</b> — show available commands and examples.</li>
-                        <li><b>ls</b> / <b>tree</b> — list project files.</li>
-                        <li><b>open [filename]</b> — open a project file.</li>
-                        <li><b>find [text]</b> — find filenames containing text.</li>
-                        <li><b>grep "text" [filename]</b> — search file contents.</li>
+                        <li><b>ls</b> — list all project files.</li>
+                        <li><b>touch [filename]</b> — create a new file.</li>
+                        <li><b>rm [filename]</b> — delete a file.</li>
                         <li><b>cat [filename]</b> — print a file's contents.</li>
-                        <li><b>touch [filename]</b> / <b>rm [filename]</b> — create or delete a project file.</li>
-                        <li><b>status</b> — show active file, engine, and unsaved state.</li>
-                        <li><b>scan</b> — run the full diagnostics sweep.</li>
-                        <li><b>save</b> — save the active file; <b>clear</b> clears console output only.</li>
-                        <li><b>push</b>, <b>pull</b>, <b>pull-all</b>, <b>push-all</b> — GitHub sync commands.</li>
+                        <li><b>clear</b> — wipe the current editor content.</li>
+                        <li><b>push [filename] [commit message]</b> — push a file to GitHub.</li>
+                        <li><b>pull [filename]</b> — pull a single file from GitHub.</li>
+                        <li><b>pull-all</b> — sync the entire project from GitHub.</li>
+                        <li><b>config set ghToken/ghRepo [value]</b>, <b>change-repo [user/repo]</b> — same settings as the GitHub Sync panel, from the terminal.</li>
                     </ul>
                 </div>
 
@@ -1873,7 +1816,7 @@
     </div>
 <div id="panelTerminal" class="side-panel right-p">
     <div class="p-head">
-        <span>PROJECT TERMINAL</span>
+        <span>MATRIX TERMINAL</span>
         <button class="close-x" title="Close" aria-label="Close" onclick="Nexus.Terminal.toggle()">×</button>
     </div>
     <div id="xtermContainer" style="flex: 1; background: #0d1117; padding: 10px; overflow: hidden;"></div>
@@ -1935,8 +1878,8 @@
 <div style="display: flex; gap: 6px; padding-right: 6px; align-items: center;">
     <button class="sleek-btn" onclick="Nexus.UI.toggleDrawer('searchDrawer')" style="background: rgba(121, 192, 255, 0.1); border-color: var(--accent);" title="Find &amp; Replace" aria-label="Open find and replace">🔍</button>
     <button class="sleek-btn" onclick="Nexus.UI.toggleDrawer('writerDrawer')" style="background: rgba(255, 193, 7, 0.1); border-color: var(--warning);" title="Boilerplate Architect" aria-label="Open boilerplate snippet writer">✍️</button>
-    <button class="sleek-btn" onclick="Nexus.UI.toggleSlide('shell')" title="Project Console" aria-label="Open project command console">⌨️</button>
-    <button class="sleek-btn" onclick="Nexus.Terminal.toggle()" title="Project Terminal — app commands only" aria-label="Open project terminal emulator">📟</button>
+    <button class="sleek-btn" onclick="Nexus.UI.toggleSlide('shell')" title="Command Shell" aria-label="Toggle command shell">⌨️</button>
+    <button class="sleek-btn" onclick="Nexus.Terminal.toggle()" title="Terminal" aria-label="Toggle terminal">📟</button>
     <button class="sleek-btn" onclick="Nexus.UI.toggleWidget('utilityBar')" title="Utility Bar" aria-label="Toggle utility bar">🛠️</button>
 </div>
     </div>

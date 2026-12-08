@@ -10,11 +10,10 @@
 // reasoning as the v1->v2 bump: reusing an existing cache name reopens the
 // same store rather than resetting it, so a version bump is what actually
 // triggers the activate handler's cleanup and a real re-fetch.
-// Bumped v7 -> v8. Diagnostic severity filtering, confidence labels, root-cause grouping, and scanner fault isolation require a fresh shell.
 // Bumped v3 -> v4. The shell files changed substantially (binary/document
 // support, converters, the CM6 loading fix), and a stale cached app.js is
 // itself a bug source - it makes fixed code look broken on device.
-const CACHE = 'divide-shell-v11';
+const CACHE = 'divide-shell-v5';
 
 const APP_SHELL = [
   './',

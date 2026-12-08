@@ -457,10 +457,6 @@
     /* Hidden by Nexus.UI.filterDiagPanel() when a tool's relevant-file-type
        list doesn't include the currently open file's extension. */
     .diag-lang-hidden { display: none !important; }
-    /* Relevance is a hint, never a gate: keep diagnostic tools available. */
-    #panelRight .diag-lang-muted { opacity: .62; }
-    #panelRight .diag-lang-muted:focus-within,
-    #panelRight .diag-lang-muted:active { opacity: 1; }
 
     /* Bookmark gutter (CM6). Narrow fixed-width column, subtle hover state
        so it's clear the gutter itself is clickable to toggle a bookmark —
@@ -659,163 +655,6 @@
         font-family: monospace; 
         -webkit-overflow-scrolling: touch; 
     }
-
-    /* Diagnostics Hub: give the flex child a real scroll viewport. Without
-       min-height:0, the browser's automatic min-content size can force the
-       long tool list to expand beyond the fixed phone-height panel. */
-    #panelRight {
-        width: 100%;
-        max-width: 100%;
-        min-width: 0;
-        height: 100%;
-        height: 100dvh;
-        padding-bottom: env(safe-area-inset-bottom, 0px);
-        overflow: hidden;
-    }
-    #panelRight > .p-head {
-        flex: 0 0 auto;
-        min-height: 52px;
-        padding: 10px 14px;
-    }
-    #panelRight > .p-body {
-        flex: 1 1 auto;
-        min-height: 0;
-        min-width: 0;
-        width: 100%;
-        overflow-x: hidden;
-        overflow-y: auto;
-        overscroll-behavior: contain;
-        padding: 10px;
-        gap: 8px;
-    }
-    #panelRight .diag-section,
-    #panelRight .diag-body,
-    #panelRight .diag-body > * {
-        min-width: 0;
-        max-width: 100%;
-    }
-    #panelRight .diag-section > summary {
-        min-height: 48px;
-        padding: 12px 14px;
-        font-size: 12px;
-        touch-action: manipulation;
-    }
-    #panelRight .diag-body {
-        overflow-wrap: anywhere;
-    }
-    #panelRight .diag-body .grid-2 {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 7px;
-    }
-    #panelRight .diag-body .tool-btn {
-        min-width: 0;
-        min-height: 44px;
-        padding: 9px 8px;
-        white-space: normal;
-        overflow-wrap: anywhere;
-        line-height: 1.25;
-        touch-action: manipulation;
-    }
-    #panelRight .diag-tile {
-        appearance: none;
-        -webkit-appearance: none;
-        width: 100%;
-        min-width: 0;
-        min-height: 58px;
-        margin: 0;
-        padding: 8px 3px;
-        color: var(--text);
-        font: inherit;
-        touch-action: manipulation;
-    }
-    #panelRight .diag-results {
-        display: flex !important;
-        visibility: visible !important;
-        flex-direction: column;
-        min-width: 0;
-        margin-top: 8px;
-        min-height: 250px;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        overflow: hidden;
-        background: color-mix(in srgb, var(--surface) 72%, transparent);
-    }
-    #panelRight .diag-results-head {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 4px 10px;
-        padding: 9px 10px;
-        color: var(--accent);
-        background: var(--panel);
-        border-bottom: 1px solid var(--border);
-        font: 800 10px/1.3 var(--font-UI);
-        letter-spacing: .7px;
-    }
-    #panelRight .diag-results-hint {
-        color: var(--text);
-        opacity: .55;
-        font: 10px/1.3 var(--font-UI);
-        letter-spacing: 0;
-        font-weight: 400;
-    }
-    #panelRight .diag-report {
-        display: block;
-        box-sizing: border-box;
-        width: 100%;
-        min-width: 0;
-        min-height: 210px;
-        max-height: min(52vh, 480px);
-        overflow: auto;
-        overscroll-behavior: contain;
-        -webkit-overflow-scrolling: touch;
-        background: #0b1017;
-        padding: 11px;
-        color: #d6deeb;
-        font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        overflow-wrap: anywhere;
-        white-space: normal;
-        scrollbar-gutter: stable;
-    }
-    #panelRight .diag-report:focus-visible {
-        outline: 2px solid var(--accent);
-        outline-offset: -2px;
-    }
-    #panelRight .diag-empty {
-        display: grid;
-        min-height: 160px;
-        place-items: center;
-        padding: 12px;
-        color: #8491a3;
-        text-align: center;
-    }
-    #panelRight #toolFilter {
-        min-height: 44px;
-        font-size: 16px !important; /* prevents Android Chrome auto-zoom on focus */
-    }
-    #panelRight #diagFilterToggle {
-        width: 20px !important;
-        height: 20px !important;
-        flex: 0 0 20px;
-        accent-color: var(--accent);
-    }
-    #panelRight label:has(#diagFilterToggle) {
-        min-height: 44px;
-        line-height: 1.35;
-        padding: 5px 2px;
-        touch-action: manipulation;
-    }
-    @media (max-width: 380px) {
-        #panelRight .diag-body .grid-2 { gap: 5px; }
-        #panelRight .diag-body .tool-btn { font-size: 11px; }
-        #panelRight .diag-tile-l { font-size: 9px; }
-    }
-    @media (min-width: 700px) {
-        #panelRight { width: min(620px, 92vw); left: auto; }
-        #panelRight > .p-body { padding: 14px; }
-        #panelRight .diag-body .grid-2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-    }
     .section-label { 
         font-size: 10px; 
         opacity: 0.5; 
@@ -858,54 +697,30 @@
     }
     #diagHub.open { transform: translateY(0); }
 
-    #shellSlide {
-        position: fixed;
-        bottom: 0; left: 0; right: 0;
-        height: min(58dvh, 560px);
-        max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px);
-        background: var(--panel);
-        border-top: 3px solid var(--accent);
-        z-index: var(--z-shell);
-        transform: translateY(105%);
-        transition: transform 0.28s ease;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
-        box-sizing: border-box;
-        box-shadow: 0 -10px 40px rgba(0,0,0,0.8);
-        overflow: hidden;
+    #shellSlide { 
+        position: fixed; 
+        bottom: 0; left: 0; right: 0; 
+        height: 100px; 
+        background: var(--surface); 
+        border-top: 4px solid var(--accent); 
+        z-index: var(--z-shell); 
+        transform: translateY(105%); 
+        transition: transform 0.3s ease; 
+        display: flex; 
+        align-items: center; 
+        padding: 0 20px; 
+        box-shadow: 0 -10px 40px rgba(0,0,0,0.8); 
     }
     #shellSlide.open { transform: translateY(0); }
-    .shell-console-head, .shell-console-actions, .shell-command-row, .shell-quick-actions {
-        display: flex; align-items: center; gap: 7px; min-width: 0;
-    }
-    .shell-console-head { justify-content: space-between; flex: 0 0 auto; }
-    .shell-console-head strong { display:block; color:var(--accent); font:800 12px/1.3 var(--font-UI); letter-spacing:.7px; }
-    .shell-console-head small { display:block; color:var(--text); opacity:.58; font:10px/1.35 var(--font-UI); margin-top:2px; }
-    .shell-console-actions { flex-shrink:0; }
-    .shell-console-actions .tool-btn, .shell-quick-actions .tool-btn { min-height:34px; padding:5px 8px; font-size:10px; }
-    #shellConsoleOutput {
-        flex:1 1 auto; min-height:0; overflow:auto; overscroll-behavior:contain;
-        -webkit-overflow-scrolling:touch; background:#0b1017; color:#d6deeb;
-        border:1px solid var(--border); border-radius:8px; padding:10px;
-        font:11px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        white-space:pre-wrap; overflow-wrap:anywhere;
-    }
-    .shell-console-entry { margin:0 0 8px; white-space:pre-wrap; overflow-wrap:anywhere; }
-    .shell-console-command { color:#79c0ff; }
-    .shell-console-error { color:#ff7b72; }
-    .shell-console-welcome { color:#8b949e; }
-    .shell-quick-actions { flex:0 0 auto; overflow-x:auto; }
-    .shell-command-row { flex:0 0 auto; background:var(--bg); border:1px solid var(--border); border-radius:9px; padding:4px 6px 4px 10px; }
-    .shell-command-row > span { color:var(--success); font:700 15px monospace; }
-    #shellInput { flex:1; min-width:0; width:100%; border:0; outline:0; background:transparent; color:var(--text); font:16px/1.4 ui-monospace, monospace; padding:8px 4px; }
-    .shell-command-row button { min-height:40px; }
-    @media (max-width:380px) {
-        #shellSlide { padding-left:8px; padding-right:8px; }
-        .shell-console-head small { max-width:185px; }
-        .shell-console-actions { gap:3px; }
-        .shell-console-actions .tool-btn { padding:4px 6px; }
+    #shellInput { 
+        flex: 1; 
+        background: transparent; 
+        border: none; 
+        color: var(--text); 
+        font-family: monospace; 
+        font-size: 18px; 
+        outline: none; 
+        user-select: text !important;
     }
 
     /* --- 5. MODALS --- */
@@ -1750,132 +1565,3 @@
     .diag-tile:hover, .diag-tile:active { background: var(--surface); }
     .diag-tile-l { font-size: 8px; font-weight: 800; letter-spacing: 0.5px; }
     .diag-tile-n { font-size: 15px; font-weight: 900; line-height: 1; }
-
-/* Android file explorer: long paths and filenames must wrap inside the row,
-   never push the rename/delete controls off-screen or collapse into unreadable slivers. */
-#panelLeft .item-row { min-width:0; gap:8px; padding:12px 10px; }
-#panelLeft .item-row > span:first-child { flex:1 1 auto; min-width:0; white-space:normal; overflow-wrap:anywhere; word-break:break-word; line-height:1.4; }
-#panelLeft .item-row > div { flex:0 0 auto; gap:10px !important; }
-#panelLeft .tree-folder-row { min-width:0; overflow-wrap:anywhere; }
-#panelLeft .tree-folder-row > span:nth-child(3) { min-width:0; overflow-wrap:anywhere; word-break:break-word; }
-#accordionRoot, #accordionRoot * { box-sizing:border-box; }
-
-/* Keep the right-edge tool rail pinned to the right in both editor engines. */
-#editorView { display:flex; flex-direction:row; align-items:stretch; min-width:0; }
-#editorView > div:nth-child(2) { flex:1 1 0%; min-width:0; }
-#editorView > #cm6Container { flex:1 1 0%; min-width:0; }
-#editorView > #utilityBar.util-docked { order:99; flex:0 0 46px; width:46px !important; min-width:46px; max-width:46px; margin-left:auto; align-self:stretch; position:relative !important; inset:auto !important; }
-#editorView > #utilityBar.util-docked.util-collapsed { flex-basis:22px; width:22px !important; min-width:22px; max-width:22px; }
-
-/* Diagnostics: fast client-side filtering of the most recent full sweep. */
-#panelRight .diag-filter-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(94px, 112px);
-    gap: 6px;
-    align-items: center;
-    margin: 8px 0 4px;
-    min-width: 0;
-}
-#panelRight #diagIssueSearch,
-#panelRight #diagSeverityFilter {
-    box-sizing: border-box;
-    width: 100%;
-    min-width: 0;
-    min-height: 42px;
-    padding: 8px 9px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--text);
-    font: 12px/1.3 var(--font-UI);
-}
-#panelRight #diagIssueSearch { font-size: 16px; }
-#panelRight .diag-visible-count {
-    grid-column: 1 / -1;
-    justify-self: end;
-    color: var(--text);
-    opacity: .58;
-    font: 10px/1.3 var(--font-UI);
-}
-#panelRight .diag-finding[hidden],
-#panelRight .diag-finding-section[hidden],
-#panelRight #diagFilterEmpty[hidden] {
-    display: none !important;
-}
-#panelRight .diag-finding button { touch-action: manipulation; }
-@media (max-width: 390px) {
-    #panelRight .diag-filter-row { grid-template-columns: minmax(0, 1fr) 96px; }
-    #panelRight #diagSeverityFilter { padding-inline: 5px; font-size: 11px; }
-}
-
-
-/* Diagnostic scanner regression test report */
-#panelRight .diag-report-heading { margin-bottom: 8px; }
-#panelRight .diag-test-list { display: grid; gap: 6px; }
-#panelRight .diag-report .diag-test-row { display: grid; grid-template-columns: 18px minmax(0,1fr); gap: 7px; padding: 7px; border: 1px solid rgba(148,163,184,.18); border-radius: 6px; background: rgba(148,163,184,.06); }
-#panelRight .diag-report .diag-test-row.is-pass > span { color: #4ade80; font-weight: 900; }
-#panelRight .diag-report .diag-test-row.is-fail > span { color: #f87171; font-weight: 900; }
-#panelRight .diag-report .diag-test-row strong { display: block; color: #e2e8f0; font-size: 11px; }
-#panelRight .diag-report .diag-test-row small { display: block; margin-top: 2px; color: #9aa9bc; font-size: 10px; overflow-wrap: anywhere; }
-#panelRight .diag-test-results { margin: 8px 0 10px; padding: 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); max-height: 42vh; overflow: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
-#panelRight .diag-test-summary { display:flex; flex-wrap:wrap; justify-content:space-between; gap:5px 10px; padding-bottom:8px; margin-bottom:6px; border-bottom:1px solid var(--border); font-size:10px; }
-#panelRight .diag-test-summary strong { color:var(--success); }
-#panelRight .diag-test-summary span { opacity:.7; }
-#panelRight .diag-test-row { display:flex; gap:8px; align-items:flex-start; padding:6px 2px; border-bottom:1px solid color-mix(in srgb, var(--border) 55%, transparent); font-size:10px; }
-#panelRight .diag-test-row:last-child { border-bottom:0; }
-#panelRight .diag-test-row > span { font-weight:900; min-width:14px; }
-#panelRight .diag-test-row.is-pass > span { color:var(--success); }
-#panelRight .diag-test-row.is-fail > span { color:var(--danger); }
-#panelRight .diag-test-row strong, #panelRight .diag-test-row small { display:block; overflow-wrap:anywhere; }
-#panelRight .diag-test-row small { margin-top:2px; opacity:.68; line-height:1.4; font-size:9px; }
-
-/* divIDE Tools redesign: three clear workspaces instead of one long accordion. */
-#panelRight .tool-tab-bar {
-    position: sticky;
-    top: 0;
-    z-index: 5;
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-    padding: 6px;
-    margin: 0 0 4px;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-}
-#panelRight .tool-tab {
-    min-width: 0;
-    min-height: 44px;
-    padding: 8px 4px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--surface);
-    color: var(--text);
-    font: 800 11px/1.2 var(--font-UI);
-    touch-action: manipulation;
-}
-#panelRight .tool-tab.active {
-    color: var(--accent);
-    border-color: var(--accent);
-    background: color-mix(in srgb, var(--accent) 13%, var(--surface));
-}
-#panelRight .tool-tab-panel { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-#panelRight .tool-tab-panel[hidden] { display: none !important; }
-#panelRight .diag-main-section { overflow: visible; }
-#panelRight .diag-main-heading {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    padding: 12px 14px; border-bottom: 1px solid var(--border);
-    background: color-mix(in srgb, var(--accent) 8%, var(--surface));
-}
-#panelRight .diag-main-heading strong { display:block; color:var(--accent); font:900 13px/1.3 var(--font-UI); letter-spacing:.8px; }
-#panelRight .diag-main-heading small { display:block; margin-top:3px; color:var(--text); opacity:.65; font:10px/1.4 var(--font-UI); }
-#panelRight .diag-main-section .diag-body { padding: 10px; }
-#panelRight .diag-main-section .diag-results { min-height: 42vh; }
-#panelRight .diag-main-section .diag-report { min-height: 38vh; max-height: 58vh; }
-#panelRight .diag-main-section .diag-empty { min-height: 34vh; }
-#panelRight .diag-main-section .diag-tile { min-height: 54px; }
-@media (max-height: 700px) {
-    #panelRight .diag-main-section .diag-results { min-height: 34vh; }
-    #panelRight .diag-main-section .diag-report { min-height: 30vh; max-height: 48vh; }
-    #panelRight .diag-main-section .diag-empty { min-height: 26vh; }
-}
