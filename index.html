@@ -205,7 +205,7 @@
         <button id="ribbonMenuAutocomplete" onclick="Nexus.UI.toggleAutocomplete(); Nexus.UI.syncRibbonMenu()">💡 Autocomplete</button>
         <div class="ribbon-dropdown-divider"></div>
         <button onclick="Nexus.UI.toggleSidebar('diagnostics'); Nexus.UI.toggleRibbonMenu()">🩺 Diagnostics</button>
-        <button onclick="Nexus.UI.toggleSidebar('tools'); Nexus.UI.toggleRibbonMenu()">🧰 Tool Panel</button>
+        <button onclick="document.getElementById('panelRight')?.classList.remove('open'); document.getElementById('panelTerminal')?.classList.remove('open'); document.getElementById('panelTools')?.classList.add('open'); Nexus.UI.toggleRibbonMenu()">🧰 Tool Panel</button>
         <button id="ribbonMenuBookmark" onclick="Nexus.UI.toggleBookmarkHere(); Nexus.UI.syncRibbonMenu()">🔖 Bookmark Line</button>
         <button id="ribbonMenuBookmarkingEnabled" onclick="Nexus.UI.toggleBookmarkingEnabled(); Nexus.UI.syncRibbonMenu()">🔖 Bookmarking Enabled</button>
         <button onclick="Nexus.UI.openBookmarksPanel()">📑 All Bookmarks</button>

@@ -16093,7 +16093,8 @@ initInfiniteRibbon() {
                if (startX < 30 && dx > 100 && Math.abs(dx) > Math.abs(dy)) this.toggleSidebar('left');
                // Right-edge swipe left: upper half opens Diagnostics; lower half opens Tools.
                if (startX > window.innerWidth - 30 && dx < -100 && Math.abs(dx) > Math.abs(dy)) {
-                   this.toggleSidebar(startY < mid ? 'diagnostics' : 'tools');
+                   if (startY < mid) this.openDiagnosticsPanel();
+                   else this.openToolsPanel();
                }
            }, { passive: true });
        },
@@ -16182,28 +16183,42 @@ initInfiniteRibbon() {
            this.setEditMode(currentlyFull ? 'util' : 'full');
        },
 
-       toggleSidebar(s) {
-           const ids = { left: 'panelLeft', right: 'panelRight', diagnostics: 'panelRight', tools: 'panelTools' };
-           const id = ids[s] || 'panelRight';
-           const panel = document.getElementById(id);
+       openDiagnosticsPanel() {
+           const panel = document.getElementById('panelRight');
            if (!panel) return;
-           const opening = !panel.classList.contains('open');
-           if (opening && (s === 'diagnostics' || s === 'right' || s === 'tools')) {
-               ['panelRight', 'panelTools', 'panelTerminal'].forEach(otherId => {
-                   if (otherId !== id) {
-                       const other = document.getElementById(otherId);
-                       if (other) other.classList.remove('open');
-                   }
-               });
+           ['panelTools', 'panelTerminal'].forEach(id => document.getElementById(id)?.classList.remove('open'));
+           this.filterDiagPanel();
+           panel.classList.add('open');
+       },
+
+       openToolsPanel() {
+           const panel = document.getElementById('panelTools');
+           if (!panel) return;
+           ['panelRight', 'panelTerminal'].forEach(id => document.getElementById(id)?.classList.remove('open'));
+           const search = document.getElementById('toolFilter');
+           if (search) search.value = '';
+           this.filterTools('');
+           this.setToolsTab('code');
+           panel.classList.add('open');
+       },
+
+       toggleSidebar(s) {
+           if (s === 'tools') {
+               const panel = document.getElementById('panelTools');
+               if (!panel) return;
+               if (panel.classList.contains('open')) panel.classList.remove('open');
+               else this.openToolsPanel();
+               return;
            }
-           if (opening && (s === 'diagnostics' || s === 'right')) this.filterDiagPanel();
-           if (opening && s === 'tools') {
-               const search = document.getElementById('toolFilter');
-               if (search) search.value = '';
-               this.filterTools('');
-               this.setToolsTab('code');
+           if (s === 'diagnostics' || s === 'right') {
+               const panel = document.getElementById('panelRight');
+               if (!panel) return;
+               if (panel.classList.contains('open')) panel.classList.remove('open');
+               else this.openDiagnosticsPanel();
+               return;
            }
-           panel.classList.toggle('open');
+           const panel = document.getElementById(s === 'left' ? 'panelLeft' : 'panelRight');
+           if (panel) panel.classList.toggle('open');
        },
 
        // Hides any [data-langs] tool whose comma-separated extension list
