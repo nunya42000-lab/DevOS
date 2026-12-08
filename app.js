@@ -1794,7 +1794,7 @@ _detectOrphanIssues(srcCode) {
 
     // Core Nexus structural elements that are targeted dynamically or via global UI loops
     const nexusSafeList = [
-        'editor', 'auditorReportBox', 'panelRight', 'diagOut',
+        'editor', 'auditorReportBox', 'panelRight', 'panelTools', 'diagOut',
         'workspace', 'editorView', 'nexusDock', 
         'searchDrawer', 'writerDrawer', 'audit-drawer', 'audit-results'
     ];
@@ -1889,7 +1889,7 @@ _detectCssIssues(srcCode) {
     const unused = []; // { selector, line }
 
     // Base framework elements to naturally greenlight
-    const baseSafeStyles = ['editor', 'panelRight', 'footer'];
+    const baseSafeStyles = ['editor', 'panelRight', 'panelTools', 'footer'];
 
     uniqueSelectors.forEach(selector => {
         const id = selector.replace('#', '');
@@ -2055,8 +2055,10 @@ async processCommand(cmd) {
    // Same fix as toggleSidebar('right') — this panel and panel-right
    // share identical full-width/z-index right-side styling, so make
    // sure the tools panel isn't left open underneath and blocked.
-   const toolsPanel = document.getElementById('panelRight');
-   if (toolsPanel && toolsPanel.classList.contains('open')) toolsPanel.classList.remove('open');
+   ['panelRight', 'panelTools'].forEach(panelId => {
+       const sidePanel = document.getElementById(panelId);
+       if (sidePanel) sidePanel.classList.remove('open');
+   });
    this.init();
    // Small delay to allow the drawer animation to finish before fitting
    setTimeout(() => this.fitAddon.fit(), 400);
@@ -13231,7 +13233,7 @@ UI: {
         if (Nexus.vault && typeof Nexus.vault.boot === 'function') await Nexus.vault.boot(); 
         if (Nexus.snapshots && typeof Nexus.snapshots.boot === 'function') await Nexus.snapshots.boot(); 
 
-        // The second updateWidgets()/renderUtilBar()/renderUtilMirror()
+        // The second updateWidgets()/renderUtilBar()
         // call that used to sit here is no longer needed: it existed
         // specifically because settings.boot() used to run AFTER Vfs.boot,
         // so the first calls up top only ever saw hardcoded defaults and
@@ -13289,7 +13291,6 @@ UI: {
   // Fixed initialization block structure with explicit method wrapping and closing brace
   initSubSystems() {  
       if (typeof this.renderUtilBar === 'function') this.renderUtilBar();  
-      if (typeof this.renderUtilMirror === 'function') this.renderUtilMirror();
       if (typeof this.renderNavDrawerButtons === 'function') this.renderNavDrawerButtons();
       if (typeof this.initInfiniteRibbon === 'function') this.initInfiniteRibbon(); 
       if (typeof this.initEdgeSwipes === 'function') this.initEdgeSwipes(); 
@@ -14302,7 +14303,6 @@ insertUUID() {
            }
            Nexus.settings.update('utilLayout', current.join(', '));
            Nexus.UI.renderUtilBar();
-           Nexus.UI.renderUtilMirror();
            Nexus.UI.renderUtilLayoutModal();
        },
 
@@ -14316,7 +14316,6 @@ insertUUID() {
            [current[idx], current[newIdx]] = [current[newIdx], current[idx]];
            Nexus.settings.update('utilLayout', current.join(', '));
            Nexus.UI.renderUtilBar();
-           Nexus.UI.renderUtilMirror();
            Nexus.UI.renderUtilLayoutModal();
        },
 
@@ -14382,65 +14381,6 @@ insertUUID() {
            }
        },
 
-       renderUtilMirror() {
-           const layoutStr = Nexus.state.prefs.utilLayout || Nexus.UI.DEFAULT_UTIL_LAYOUT;
-           const layout = layoutStr.split(',').map(s => s.trim());
-           // Take the last 6 tools from the layout
-           const lastSix = layout.slice(-6);
-           const tools = {
-                'color': `<button class="tool-btn" onclick="document.getElementById('colorPickerInput').click()" title="Color Picker" style="flex:1;">🎨 Picker</button>`,       
-                'fullFold': `<button class="tool-btn" onclick="Nexus.UI.collapseAll()" title="Fold everything to top level" style="flex:1;">⇐⇒ Fold</button>`,
-                'oneFold': `<button class="tool-btn" onclick="Nexus.UI.foldToLayer()" title="Fold deepest layer" style="flex:1;">│ -1</button>`,
-                'unfold': `<button class="tool-btn" onclick="Nexus.UI.expandAll()" title="Unfold all" style="flex:1;">≤≥ All</button>`,
-                'oneUnfold': `<button class="tool-btn" onclick="Nexus.UI.unfoldOnce()" title="Unfold highest folded level" style="flex:1;">∧ +1</button>`,
-                'map': `<button class="tool-btn" onclick="Nexus.UI.saveMap()" title="Save visible structure as map.filename.txt" style="flex:1;">🗺 Map</button>`,
-                'oneLine': `<button class="tool-btn" onclick="Nexus.UI.collapseSelectionToOneLine()" title="Format to one line" style="flex:1;">⟷ 1-Line</button>`,
-                'editChunk': `<button class="tool-btn" onclick="Nexus.chunkEditor.openForCursor()" title="Open function/class in mini-editor" style="flex:1;">🔎 Edit</button>`,
-                'selectNext': `<button class="tool-btn" onclick="Nexus.UI.selectNextOccurrence()" title="Add next occurrence as cursor" style="flex:1;">⊕ Next</button>`,
-                'selectAllMatches': `<button class="tool-btn" onclick="Nexus.UI.selectAllOccurrences()" title="Select all occurrences" style="flex:1;">⊛ All</button>`,
-                'jumpBracket': `<button class="tool-btn" onclick="Nexus.UI.jumpToMatchingBracket()" title="Jump to matching bracket" style="flex:1;">↔{} Bracket</button>`,
-                'jumpLine': `<button class="tool-btn" onclick="Nexus.UI.jumpPrompt()" title="Jump to a specific line number" style="flex:1;"># Go to Line</button>`,
-                'flattenFolds': `<button class="tool-btn" onclick="Nexus.UI.flattenToFoldLayout()" title="Rewrite every folded section as a real one-liner" style="flex:1;">⇲ Flatten Folds</button>`,
-                'bookmarkHere': `<button class="tool-btn" onclick="Nexus.UI.toggleBookmarkHere()" title="Toggle bookmark on current line" style="flex:1;">🔖 Bk</button>`,
-                'bookmarksList': `<button class="tool-btn" onclick="Nexus.UI.openBookmarksPanel()" title="View all bookmarks" style="flex:1;">📑 All</button>`,
-                'expandLine': `<button class="tool-btn" onclick="Nexus.UI.expandSelectionFromOneLine()" title="Restore/reformat" style="flex:1;">⟵⟶ Exp</button>`,
-                'select': `<button class="tool-btn" onclick="Nexus.DpadEngine.toggleSelectLock()" title="Toggle Select-Lock" style="flex:1;">📌 Sel</button>`,
-                'duplicate': `<button class="tool-btn" onclick="Nexus.tools.duplicateLine()" title="Duplicate Line" style="flex:1;">⧉ Dup</button>`,
-                'comment': `<button class="tool-btn" onclick="Nexus.tools.toggleComment()" title="Toggle Comment" style="flex:1;">//  Cmt</button>`,
-                'copyline': `<button class="tool-btn" onclick="Nexus.tools.copyLine()" title="Copy Line" style="flex:1;">❐ Cp</button>`,
-                'zoomin': `<button class="tool-btn" onclick="Nexus.UI.adjustFontSize(2)" title="Zoom In" style="flex:1;">A+ In</button>`,
-                'zoomout': `<button class="tool-btn" onclick="Nexus.UI.adjustFontSize(-2)" title="Zoom Out" style="flex:1;">A- Out</button>`,
-                'cleanchars': `<button class="tool-btn" onclick="Nexus.pasteGuard.cleanActiveFile()" title="Clean Smart Characters" style="flex:1;">📱 Clean</button>`,
-                'stripcomments': `<button class="tool-btn" onclick="Nexus.Sentinel.stripComments()" title="Strip Comments" style="flex:1;">💬 Strip</button>`,
-                'sortlines': `<button class="tool-btn" onclick="Nexus.Sentinel.sortLines()" title="Sort Lines A-Z" style="flex:1;">🔤 Sort</button>`,
-                'blanklines': `<button class="tool-btn" onclick="Nexus.Sentinel.removeBlankLines()" title="Remove Blank Lines" style="flex:1;">🧽 Clean</button>`,
-                'alignleft': `<button class="tool-btn" onclick="Nexus.Sentinel.alignLeft()" title="Align Left" style="flex:1;">⬅️ Align</button>`,
-                'reindent': `<button class="tool-btn" onclick="Nexus.Sentinel.reindentByDepth()" title="Re-indent by Depth" style="flex:1;">📐 Indent</button>`,
-                // Ribbon-mirrored entries, same reasoning/handlers as
-                // renderUtilBar()'s copy above — kept in sync manually
-                // since these are two separate template-string maps by
-                // design (compact vs. full-size button markup), not two
-                // copies that happened to drift.
-                'rbSave': `<button class="tool-btn" onclick="Nexus.Vfs.manualSave()" title="Save Now" style="flex:1;">💾 Save</button>`,
-                'rbRefresh': `<button class="tool-btn" onclick="Nexus.Vfs.refreshCurrent()" title="Refresh File" style="flex:1;">♻️ Refresh</button>`,
-                'rbUndo': `<button class="tool-btn" onclick="Nexus.history.undo()" title="Undo" style="flex:1;">↶ Undo</button>`,
-                'rbRedo': `<button class="tool-btn" onclick="Nexus.history.redo()" title="Redo" style="flex:1;">↷ Redo</button>`,
-                'rbInsertTab': `<button class="tool-btn" onclick="Nexus.UI.injectChar('\\t')" title="Insert Tab" style="flex:1;">→| Tab</button>`,
-                'rbOutdent': `<button class="tool-btn" onclick="Nexus.tools.outdentLine()" title="Outdent Line" style="flex:1;">|← Outdent</button>`,
-                'rbCut': `<button class="tool-btn" onclick="document.execCommand('cut')" title="Cut" style="flex:1;">✂️ Cut</button>`,
-                'rbCopy': `<button class="tool-btn" onclick="document.execCommand('copy')" title="Copy" style="flex:1;">⧉ Copy</button>`,
-                'rbPaste': `<button class="tool-btn" onclick="Nexus.tools.clipboard('paste')" title="Paste" style="flex:1;">📋 Paste</button>`,
-                'rbRun': `<button class="tool-btn" onclick="Nexus.UI.openModal('sandbox')" title="Run / Preview" style="flex:1;">▶️ Run</button>`,
-           };
-           
-           const container = document.getElementById('utilMirrorContainer');
-           if(container) {
-               container.innerHTML = lastSix
-                   .filter(k => tools[k])
-                   .map(k => tools[k])
-                   .join('');
-           }
-       },
 
        // NOTE: both of these are currently orphaned — nothing calls either
        // one, and neither #widgetDropMenu nor #formatDropMenu exists in
@@ -14814,8 +14754,8 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
 
        // Only scroll if the panel is actually on screen; scrolling a
        // closed sidebar would yank the editor around for no reason.
-       const panel = document.getElementById('panelRight');
-       if (panel && panel.classList.contains('active')) {
+       const panel = document.getElementById('panelTools');
+       if (panel && panel.classList.contains('open')) {
            clearTimeout(this._revealTimer);
            this._revealTimer = setTimeout(() => {
                try { out.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
@@ -14827,6 +14767,21 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
    // Also the reason #toolFilter carries an id at all — without a real
    // reference the element was a genuine orphan, and the honest fix for an
    // unused id is to either use it or drop it, not to silence the check.
+   setToolsTab(tab) {
+       const panel = document.getElementById('panelTools');
+       if (!panel) return;
+       const target = panel.querySelector(`[data-tools-panel="${tab}"]`);
+       if (!target) return;
+       panel.querySelectorAll('[data-tools-tab]').forEach(btn => {
+           const active = btn.dataset.toolsTab === tab;
+           btn.classList.toggle('active', active);
+           btn.setAttribute('aria-selected', active ? 'true' : 'false');
+       });
+       panel.querySelectorAll('[data-tools-panel]').forEach(section => {
+           section.classList.toggle('active', section.dataset.toolsPanel === tab);
+       });
+   },
+
    clearToolFilter() {
        const box = document.getElementById('toolFilter');
        if (box) box.value = '';
@@ -14835,47 +14790,63 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
    },
 
    filterTools(query) {
-       const panel = document.getElementById('panelRight');
+       const panel = document.getElementById('panelTools');
        if (!panel) return;
        const q = (query || '').trim().toLowerCase();
-       const sections = panel.querySelectorAll('details[data-tools]');
-       let shown = 0;
+       const tabPanels = Array.from(panel.querySelectorAll('[data-tools-panel]'));
+       const tabCounts = new Map();
+       let total = 0;
+       let firstMatchTab = null;
 
-       sections.forEach(sec => {
-           if (!q) {
-               // Restore the resting state: everything visible, every
-               // button visible, and only the first section expanded.
-               sec.style.display = '';
-               sec.querySelectorAll('button').forEach(b => { b.style.display = ''; });
-               if (sec.dataset.wasOpen !== undefined) {
-                   sec.open = sec.dataset.wasOpen === 'true';
-                   delete sec.dataset.wasOpen;
+       tabPanels.forEach(tabPanel => {
+           let tabHits = 0;
+           tabPanel.querySelectorAll('details[data-tools]').forEach(sec => {
+               const buttons = Array.from(sec.querySelectorAll('button'));
+               if (!q) {
+                   sec.style.display = '';
+                   buttons.forEach(btn => { btn.style.display = ''; });
+                   if (sec.dataset.wasOpen !== undefined) {
+                       sec.open = sec.dataset.wasOpen === 'true';
+                       delete sec.dataset.wasOpen;
+                   }
+                   return;
                }
-               return;
-           }
-           // Remember the user's own open/closed choice the first time a
-           // filter runs, so clearing the box restores it rather than
-           // leaving every section expanded.
-           if (sec.dataset.wasOpen === undefined) sec.dataset.wasOpen = String(sec.open);
 
-           let hits = 0;
-           sec.querySelectorAll('button').forEach(b => {
-               // Skip the small COPY/CLEAR controls; they're chrome, not tools.
-               const text = (b.innerText || b.textContent || '').trim().toLowerCase();
-               if (!text || text.length > 60) return;
-               const match = text.includes(q);
-               b.style.display = match ? '' : 'none';
-               if (match) hits++;
+               if (sec.dataset.wasOpen === undefined) sec.dataset.wasOpen = String(sec.open);
+               const summaryText = (sec.querySelector('summary')?.textContent || '').trim().toLowerCase();
+               const summaryMatches = summaryText.includes(q);
+               let sectionHits = 0;
+               buttons.forEach(btn => {
+                   const label = (btn.innerText || btn.textContent || '').trim().toLowerCase();
+                   const match = !!label && label.includes(q);
+                   btn.style.display = (match || summaryMatches) ? '' : 'none';
+                   if (match || summaryMatches) sectionHits++;
+               });
+               sec.style.display = sectionHits ? '' : 'none';
+               if (sectionHits) sec.open = true;
+               tabHits += sectionHits;
            });
-           sec.style.display = hits ? '' : 'none';
-           if (hits) sec.open = true;
-           shown += hits;
+           tabCounts.set(tabPanel.dataset.toolsPanel, tabHits);
+           total += tabHits;
+           if (q && tabHits && firstMatchTab === null) firstMatchTab = tabPanel.dataset.toolsPanel;
+       });
+
+       // Searching now takes the user directly to a category containing
+       // matches. The other categories remain searchable and selectable.
+       if (q && firstMatchTab) this.setToolsTab(firstMatchTab);
+
+       panel.querySelectorAll('[data-tools-tab]').forEach(btn => {
+           const key = btn.dataset.toolsTab;
+           if (!btn.dataset.baseLabel) btn.dataset.baseLabel = btn.textContent.trim();
+           const count = tabCounts.get(key) || 0;
+           btn.textContent = q && count ? `${btn.dataset.baseLabel} (${count})` : btn.dataset.baseLabel;
+           btn.setAttribute('aria-label', q ? `${btn.dataset.baseLabel}: ${count} matching tools` : btn.dataset.baseLabel);
        });
 
        const count = document.getElementById('toolFilterCount');
        if (count) {
-           count.innerText = q
-               ? (shown ? `${shown} tool${shown === 1 ? '' : 's'} match "${query.trim()}"` : `No tools match "${query.trim()}"`)
+           count.textContent = q
+               ? (total ? `${total} matching tool${total === 1 ? '' : 's'} across ${Array.from(tabCounts.values()).filter(n => n > 0).length} categor${Array.from(tabCounts.values()).filter(n => n > 0).length === 1 ? 'y' : 'ies'}` : `No tools match "${query.trim()}"`)
                : '';
        }
    },
@@ -16106,17 +16077,25 @@ initInfiniteRibbon() {
    requestAnimationFrame(() => { c.scrollLeft = t.scrollWidth / 3; });
 },
 
-               initEdgeSwipes() { 
-           let startX = 0; 
-           window.addEventListener('touchstart', (e) => { 
-               startX = e.touches[0].clientX; 
-           }); 
-           
-           window.addEventListener('touchend', (e) => { 
-               const d = e.changedTouches[0].clientX - startX; 
-               if (startX < 30 && d > 100) this.toggleSidebar('left'); 
-               if (startX > window.innerWidth - 30 && d < -100) this.toggleSidebar('right'); 
-           }); 
+               initEdgeSwipes() {
+           let startX = 0, startY = 0;
+           window.addEventListener('touchstart', (e) => {
+               if (!e.touches || !e.touches.length) return;
+               startX = e.touches[0].clientX;
+               startY = e.touches[0].clientY;
+           }, { passive: true });
+           window.addEventListener('touchend', (e) => {
+               if (!e.changedTouches || !e.changedTouches.length) return;
+               const touch = e.changedTouches[0];
+               const dx = touch.clientX - startX;
+               const dy = touch.clientY - startY;
+               const mid = window.innerHeight / 2;
+               if (startX < 30 && dx > 100 && Math.abs(dx) > Math.abs(dy)) this.toggleSidebar('left');
+               // Right-edge swipe left: upper half opens Diagnostics; lower half opens Tools.
+               if (startX > window.innerWidth - 30 && dx < -100 && Math.abs(dx) > Math.abs(dy)) {
+                   this.toggleSidebar(startY < mid ? 'diagnostics' : 'tools');
+               }
+           }, { passive: true });
        },
        
        // Pure 2-state toggle: 'util' and 'full' only. The former 'readonly'
@@ -16203,25 +16182,28 @@ initInfiniteRibbon() {
            this.setEditMode(currentlyFull ? 'util' : 'full');
        },
 
-       toggleSidebar(s) { 
-           const id = s === 'left' ? 'panelLeft' : 'panelRight';
-           // panel-right and panel-terminal both render as full-width,
-           // same-z-index right-side overlays (see Nexus.Terminal.toggle()).
-           // If both end up "open" at once, whichever opened second stacks
-           // on top and blocks every button in the other — closing the
-           // terminal here (and vice versa, in Terminal.toggle()) keeps
-           // only one of the two on screen at a time.
-           if (s === 'right') {
-               const terminal = document.getElementById('panelTerminal');
-               if (terminal && terminal.classList.contains('open')) terminal.classList.remove('open');
-               // Re-apply the relevant-tools filter every time the
-               // diagnostics panel opens, since the active file may have
-               // changed since it was last open — without this, switching
-               // from a .js file to a .css file while the panel was closed
-               // would leave stale JS-only tools visible/hidden wrong.
-               this.filterDiagPanel();
+       toggleSidebar(s) {
+           const ids = { left: 'panelLeft', right: 'panelRight', diagnostics: 'panelRight', tools: 'panelTools' };
+           const id = ids[s] || 'panelRight';
+           const panel = document.getElementById(id);
+           if (!panel) return;
+           const opening = !panel.classList.contains('open');
+           if (opening && (s === 'diagnostics' || s === 'right' || s === 'tools')) {
+               ['panelRight', 'panelTools', 'panelTerminal'].forEach(otherId => {
+                   if (otherId !== id) {
+                       const other = document.getElementById(otherId);
+                       if (other) other.classList.remove('open');
+                   }
+               });
            }
-           document.getElementById(id).classList.toggle('open'); 
+           if (opening && (s === 'diagnostics' || s === 'right')) this.filterDiagPanel();
+           if (opening && s === 'tools') {
+               const search = document.getElementById('toolFilter');
+               if (search) search.value = '';
+               this.filterTools('');
+               this.setToolsTab('code');
+           }
+           panel.classList.toggle('open');
        },
 
        // Hides any [data-langs] tool whose comma-separated extension list
@@ -17332,6 +17314,8 @@ jumpToLine(lineNumber, colNumber) {
     // panel-right and panel-terminal both render full-width over it.
     const rightPanel = document.getElementById('panelRight');
     if (rightPanel) rightPanel.classList.remove('open');
+    const toolsPanel = document.getElementById('panelTools');
+    if (toolsPanel) toolsPanel.classList.remove('open');
     const terminalPanel = document.getElementById('panelTerminal');
     if (terminalPanel) terminalPanel.classList.remove('open');
     document.querySelectorAll('.modal-overlay.active').forEach(m => m.classList.remove('active'));

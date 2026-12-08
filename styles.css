@@ -655,6 +655,114 @@
         font-family: monospace; 
         -webkit-overflow-scrolling: touch; 
     }
+
+    /* Diagnostics Hub: give the flex child a real scroll viewport. Without
+       min-height:0, the browser's automatic min-content size can force the
+       long tool list to expand beyond the fixed phone-height panel. */
+    #panelRight {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        height: 100%;
+        height: 100dvh;
+        padding-bottom: env(safe-area-inset-bottom, 0px);
+        overflow: hidden;
+    }
+    #panelRight > .p-head {
+        flex: 0 0 auto;
+        min-height: 52px;
+        padding: 10px 14px;
+    }
+    #panelRight > .p-body {
+        flex: 1 1 auto;
+        min-height: 0;
+        min-width: 0;
+        width: 100%;
+        overflow-x: hidden;
+        overflow-y: auto;
+        overscroll-behavior: contain;
+        padding: 10px;
+        gap: 8px;
+    }
+    #panelRight .diag-section,
+    #panelRight .diag-body,
+    #panelRight .diag-body > * {
+        min-width: 0;
+        max-width: 100%;
+    }
+    #panelRight .diag-section > summary {
+        min-height: 48px;
+        padding: 12px 14px;
+        font-size: 12px;
+        touch-action: manipulation;
+    }
+    #panelRight .diag-body {
+        overflow-wrap: anywhere;
+    }
+    #panelRight .diag-body .grid-2 {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 7px;
+    }
+    #panelRight .diag-body .tool-btn {
+        min-width: 0;
+        min-height: 44px;
+        padding: 9px 8px;
+        white-space: normal;
+        overflow-wrap: anywhere;
+        line-height: 1.25;
+        touch-action: manipulation;
+    }
+    #panelRight .diag-tile {
+        appearance: none;
+        -webkit-appearance: none;
+        width: 100%;
+        min-width: 0;
+        min-height: 58px;
+        margin: 0;
+        padding: 8px 3px;
+        color: var(--text);
+        font: inherit;
+        touch-action: manipulation;
+    }
+    #panelRight .diag-report {
+        min-height: 120px;
+        max-height: min(42vh, 360px);
+        overflow: auto;
+        overscroll-behavior: contain;
+        -webkit-overflow-scrolling: touch;
+        background: #0f1218;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 10px;
+        font: 11px/1.55 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        overflow-wrap: anywhere;
+    }
+    #panelRight #toolFilter {
+        min-height: 44px;
+        font-size: 16px !important; /* prevents Android Chrome auto-zoom on focus */
+    }
+    #panelRight #diagFilterToggle {
+        width: 20px !important;
+        height: 20px !important;
+        flex: 0 0 20px;
+        accent-color: var(--accent);
+    }
+    #panelRight label:has(#diagFilterToggle) {
+        min-height: 44px;
+        line-height: 1.35;
+        padding: 5px 2px;
+        touch-action: manipulation;
+    }
+    @media (max-width: 380px) {
+        #panelRight .diag-body .grid-2 { gap: 5px; }
+        #panelRight .diag-body .tool-btn { font-size: 11px; }
+        #panelRight .diag-tile-l { font-size: 9px; }
+    }
+    @media (min-width: 700px) {
+        #panelRight { width: min(620px, 92vw); left: auto; }
+        #panelRight > .p-body { padding: 14px; }
+        #panelRight .diag-body .grid-2 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
     .section-label { 
         font-size: 10px; 
         opacity: 0.5; 
@@ -1565,3 +1673,54 @@
     .diag-tile:hover, .diag-tile:active { background: var(--surface); }
     .diag-tile-l { font-size: 8px; font-weight: 800; letter-spacing: 0.5px; }
     .diag-tile-n { font-size: 15px; font-weight: 900; line-height: 1; }
+
+/* divIDE split right-edge workspaces: Diagnostics and Tools are independent
+   drawers with their own scroll containers and identical phone-safe sizing. */
+#panelRight, #panelTools {
+    width: 100vw;
+    max-width: 100vw;
+    min-width: 0;
+    height: 100dvh;
+    padding-bottom: env(safe-area-inset-bottom, 0px);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+#panelRight > .p-head, #panelTools > .p-head {
+    flex: 0 0 auto;
+    min-height: 52px;
+    padding: 10px 14px;
+}
+#panelRight > .p-body, #panelTools > .p-body {
+    flex: 1 1 auto;
+    min-height: 0;
+    min-width: 0;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+}
+#panelRight .diagnostics-body { padding: 12px; }
+#panelRight .diag-body { display: flex; flex-direction: column; min-height: 100%; }
+#panelRight .diag-report {
+    flex: 1 1 auto;
+    min-height: min(48vh, 360px);
+    max-height: none;
+    overflow: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
+}
+#panelTools .tools-filter-wrap { flex: 0 0 auto; padding: 10px 12px 0; }
+#panelTools .tools-filter-row { display: flex; align-items: center; gap: 6px; }
+#panelTools .tools-filter-row input { flex: 1 1 auto; min-width: 0; min-height: 44px; font-size: 16px !important; }
+#panelTools .tools-filter-row button { min-width: 42px; min-height: 42px; }
+#panelTools .tools-tabs { flex: 0 0 auto; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 5px; padding: 8px 10px; border-bottom: 1px solid var(--border); }
+#panelTools .tools-tab { min-height: 42px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text); font-size: 11px; font-weight: 800; }
+#panelTools .tools-tab.active { color: var(--accent); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+#panelTools .tools-tab-panel { display: none; flex-direction: column; gap: 8px; }
+#panelTools .tools-tab-panel.active { display: flex; }
+#panelTools .tools-body { display: flex; flex-direction: column; gap: 8px; padding: 10px; }
+#panelTools .diag-section, #panelTools .diag-body, #panelTools .diag-body > * { min-width: 0; max-width: 100%; }
+#panelTools .diag-section > summary { min-height: 48px; padding: 12px 14px; touch-action: manipulation; }
+#panelTools .diag-body .grid-2 { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 7px; }
+#panelTools .diag-body .tool-btn { min-width: 0; min-height: 44px; white-space: normal; overflow-wrap: anywhere; line-height: 1.25; touch-action: manipulation; }

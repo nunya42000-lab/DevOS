@@ -204,7 +204,8 @@
         <button id="ribbonMenuLint" onclick="Nexus.UI.toggleLint(); Nexus.UI.syncRibbonMenu()">🩺 Inline Lint</button>
         <button id="ribbonMenuAutocomplete" onclick="Nexus.UI.toggleAutocomplete(); Nexus.UI.syncRibbonMenu()">💡 Autocomplete</button>
         <div class="ribbon-dropdown-divider"></div>
-        <button onclick="Nexus.UI.toggleSidebar('right')">🧰 Diagnostics Hub</button>
+        <button onclick="Nexus.UI.toggleSidebar('diagnostics'); Nexus.UI.toggleRibbonMenu()">🩺 Diagnostics</button>
+        <button onclick="Nexus.UI.toggleSidebar('tools'); Nexus.UI.toggleRibbonMenu()">🧰 Tool Panel</button>
         <button id="ribbonMenuBookmark" onclick="Nexus.UI.toggleBookmarkHere(); Nexus.UI.syncRibbonMenu()">🔖 Bookmark Line</button>
         <button id="ribbonMenuBookmarkingEnabled" onclick="Nexus.UI.toggleBookmarkingEnabled(); Nexus.UI.syncRibbonMenu()">🔖 Bookmarking Enabled</button>
         <button onclick="Nexus.UI.openBookmarksPanel()">📑 All Bookmarks</button>
@@ -495,69 +496,50 @@
     </aside>
 
 
-<aside id="panelRight" class="side-panel right-p">
-    <div class="p-head">
-        <span>TOOLS</span>
-        <button class="close-x" title="Close" aria-label="Close" onclick="Nexus.UI.toggleSidebar('right')">&times;</button>
-    </div>
-
-    <!-- Filter first. With ~80 tools, scrolling to find one is the slowest
-         part of using this panel, and on a phone it's most of the work.
-         Typing two letters beats scrolling every time. -->
-    <div style="padding:10px 10px 0; flex-shrink:0;">
-        <div style="position:relative;">
-            <input type="text" id="toolFilter" class="sleek-input" placeholder="Filter tools…"
-                   autocomplete="off" autocapitalize="off" spellcheck="false"
-                   oninput="Nexus.UI.filterTools(this.value)"
-                   onkeydown="if(event.key==='Escape'){event.preventDefault();Nexus.UI.clearToolFilter();}"
-                   style="width:100%; font-size:13px; padding:10px 34px 10px 10px;">
-            <button type="button" onclick="Nexus.UI.clearToolFilter()" title="Clear filter" aria-label="Clear filter"
-                    style="position:absolute; right:4px; top:50%; transform:translateY(-50%); background:none; border:none; color:var(--text); opacity:0.5; font-size:18px; line-height:1; padding:6px 8px; cursor:pointer;">&times;</button>
-        </div>
-        <div id="toolFilterCount" style="font-size:9px; opacity:0.55; margin-top:4px; min-height:12px;"></div>
-    </div>
-
-    <div class="p-body" style="padding: 10px; display: flex; flex-direction: column; gap: 8px;">
-
-        <!-- ============ 1. CHECK — what's wrong with this? ============ -->
-        <details class="diag-section" open data-tools>
-            <summary>Check<span class="diag-badge" id="diagBadgeCore">0</span></summary>
-            <div class="diag-body">
+<aside id="panelRight" class="side-panel right-p diagnostics-panel" aria-label="Diagnostics panel">
+    <div class="p-head"><span>DIAGNOSTICS</span><button class="close-x" title="Close diagnostics" aria-label="Close diagnostics" onclick="Nexus.UI.toggleSidebar('diagnostics')">&times;</button></div>
+    <div class="p-body diagnostics-body"><div class="diag-body">
                 <button class="tool-btn btn-accent" style="width:100%; padding:14px; font-weight:900; letter-spacing:0.5px;" onclick="Nexus.auditor.runFullSweep()">🔍 RUN FULL SWEEP</button>
 
                 <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:12px 0 5px;">RESULTS BY CATEGORY — tap to run just one</div>
                 <div style="display:grid; grid-template-columns:repeat(4,1fr); gap:5px;">
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runJsAudit()"><span class="diag-tile-l" style="color:var(--danger);">JS</span><span id="auditCountJs" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runHtmlAudit()"><span class="diag-tile-l" style="color:var(--gold);">HTML</span><span id="auditCountHtml" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runCssAudit()"><span class="diag-tile-l" style="color:var(--accent);">CSS</span><span id="auditCountCss" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runLintCard()"><span class="diag-tile-l" style="color:var(--success);">LINT</span><span id="auditCountLint" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runOrphanAudit()"><span class="diag-tile-l" style="color:var(--gold);">IDS</span><span id="auditCountOrphans" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runBracketsCard()"><span class="diag-tile-l" style="color:var(--danger);">{ }</span><span id="auditCountBrackets" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runMissingImportsAudit()"><span class="diag-tile-l" style="color:var(--danger);">LINKS</span><span id="auditCountMissingImports" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runMobileAudit()"><span class="diag-tile-l" style="color:var(--gold);">MOBILE</span><span id="auditCountMobile" class="diag-tile-n">0</span></div>
-                    <div class="slab diag-tile" onclick="Nexus.auditor.runTodoScan()"><span class="diag-tile-l" style="color:var(--success);">TODO</span><span id="auditCountTodo" class="diag-tile-n">0</span></div>
+                    <button type="button" class="slab diag-tile" aria-label="Run JavaScript audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runJsAudit()"><span class="diag-tile-l" style="color:var(--danger);">JS</span><span id="auditCountJs" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run HTML audit" data-langs="html,htm" onclick="Nexus.auditor.runHtmlAudit()"><span class="diag-tile-l" style="color:var(--gold);">HTML</span><span id="auditCountHtml" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run CSS audit" data-langs="css,scss,sass,less" onclick="Nexus.auditor.runCssAudit()"><span class="diag-tile-l" style="color:var(--accent);">CSS</span><span id="auditCountCss" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run lint audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runLintCard()"><span class="diag-tile-l" style="color:var(--success);">LINT</span><span id="auditCountLint" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run ID and orphan audit" data-langs="html,htm,js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runOrphanAudit()"><span class="diag-tile-l" style="color:var(--gold);">IDS</span><span id="auditCountOrphans" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run bracket audit" onclick="Nexus.auditor.runBracketsCard()"><span class="diag-tile-l" style="color:var(--danger);">{ }</span><span id="auditCountBrackets" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run missing imports audit" data-langs="js,mjs,jsx,ts,tsx" onclick="Nexus.auditor.runMissingImportsAudit()"><span class="diag-tile-l" style="color:var(--danger);">LINKS</span><span id="auditCountMissingImports" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run mobile compatibility audit" onclick="Nexus.auditor.runMobileAudit()"><span class="diag-tile-l" style="color:var(--gold);">MOBILE</span><span id="auditCountMobile" class="diag-tile-n">0</span></button>
+                    <button type="button" class="slab diag-tile" aria-label="Run TODO scan" onclick="Nexus.auditor.runTodoScan()"><span class="diag-tile-l" style="color:var(--success);">TODO</span><span id="auditCountTodo" class="diag-tile-n">0</span></button>
                 </div>
 
                 <div style="display:flex; justify-content:space-between; align-items:center; margin:12px 0 4px;">
                     <span id="auditorModeTitle" style="font-size:10px; font-weight:800; letter-spacing:0.5px; color:var(--accent);">RESULTS</span>
                     <span style="display:flex; gap:6px;">
-                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.copyBox('auditorReportBox','RESULTS')">COPY</button>
-                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.clearAuditor()">CLEAR</button>
+                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.copyBox('auditorReportBox','RESULTS')" data-filter-ignore>COPY</button>
+                        <button class="tool-btn" style="padding:4px 9px; font-size:9px;" onclick="Nexus.auditor.clearAuditor()" data-filter-ignore>CLEAR</button>
                     </span>
                 </div>
-                <div id="auditorReportBox" style="min-height:200px; max-height:65vh; overflow:auto; background:#0f1218; border:1px solid var(--border); border-radius:6px; padding:10px; font-family:monospace; font-size:11px; line-height:1.5; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">
+                <div id="auditorReportBox" class="diag-report">
                     Run a sweep, or tap a category above.
                 </div>
-
-                <label style="display:flex; align-items:center; gap:8px; font-size:10px; opacity:0.75; margin-top:8px;">
-                    <input type="checkbox" id="diagFilterToggle" onchange="Nexus.auditor.toggleDiagFilter && Nexus.auditor.toggleDiagFilter(this.checked)" style="width:15px; height:15px;">
-                    Only show issues for the open file
-                </label>
-            </div>
-        </details>
-
-        <!-- ============ 2. UNDERSTAND — how does this fit together? ==== -->
-        <details class="diag-section" data-tools>
+            </div></div></aside>
+<aside id="panelTools" class="side-panel right-p tools-panel" aria-label="Tools panel">
+  <div class="p-head"><span>TOOLS</span><button class="close-x" title="Close tools" aria-label="Close tools" onclick="Nexus.UI.toggleSidebar('tools')">&times;</button></div>
+  <div class="tools-filter-wrap">
+    <div class="tools-filter-row"><input type="text" id="toolFilter" class="sleek-input" placeholder="Search tools…" autocomplete="off" autocapitalize="off" spellcheck="false" oninput="Nexus.UI.filterTools(this.value)" onkeydown="if(event.key==='Escape'){event.preventDefault();Nexus.UI.clearToolFilter();}">
+    <button type="button" onclick="Nexus.UI.clearToolFilter()" title="Clear search" aria-label="Clear search">&times;</button></div>
+    <div id="toolFilterCount" class="tool-filter-count"></div>
+  </div>
+  <div class="tools-tabs" role="tablist" aria-label="Tool categories">
+    <button class="tools-tab active" role="tab" aria-selected="true" data-tools-tab="code" onclick="Nexus.UI.setToolsTab('code')">Code</button>
+    <button class="tools-tab" role="tab" aria-selected="false" data-tools-tab="convert" onclick="Nexus.UI.setToolsTab('convert')">Convert</button>
+    <button class="tools-tab" role="tab" aria-selected="false" data-tools-tab="project" onclick="Nexus.UI.setToolsTab('project')">Project</button>
+    <button class="tools-tab" role="tab" aria-selected="false" data-tools-tab="advanced" onclick="Nexus.UI.setToolsTab('advanced')">Advanced</button>
+  </div>
+  <div class="p-body tools-body">
+    <section class="tools-tab-panel active" data-tools-panel="code"><details class="diag-section" data-tools>
             <summary>Understand</summary>
             <div class="diag-body">
                 <div class="grid-2">
@@ -571,26 +553,23 @@
                     <button class="tool-btn" onclick="Nexus.stepViz.start()">👣 Step through</button>
                 </div>
             </div>
-        </details>
-
-        <!-- ============ 3. TIDY — reshape THIS file ================== -->
-        <details class="diag-section" data-tools>
+        </details><details class="diag-section" data-tools>
             <summary>Tidy this file</summary>
             <div class="diag-body">
                 <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:0 0 5px;">FORMAT</div>
                 <div class="grid-2">
                     <button class="tool-btn" onclick="Nexus.UI.runPrettier()">✨ Prettier</button>
                     <button class="tool-btn" onclick="Nexus.UI.runJSBeautify()">🧼 Beautify</button>
-                    <button class="tool-btn" onclick="Nexus.Sentinel.formatJSON()">{ } Format JSON</button>
-                    <button class="tool-btn" onclick="Nexus.Sentinel.formatSQL()">🗃️ Format SQL</button>
-                    <button class="tool-btn" onclick="Nexus.Sentinel.validateYAML()">✓ Check YAML</button>
+                    <button class="tool-btn" onclick="Nexus.Sentinel.formatJSON()" data-langs="json">{ } Format JSON</button>
+                    <button class="tool-btn" onclick="Nexus.Sentinel.formatSQL()" data-langs="sql">🗃️ Format SQL</button>
+                    <button class="tool-btn" onclick="Nexus.Sentinel.validateYAML()" data-langs="yaml,yml">✓ Check YAML</button>
                     <button class="tool-btn" onclick="Nexus.converters.jsonMin()">⊟ Minify JSON</button>
                 </div>
 
                 <div style="font-size:9px; opacity:0.5; letter-spacing:1px; margin:12px 0 5px;">REORGANISE</div>
                 <div class="grid-2">
-                    <button class="tool-btn" onclick="Nexus.defrag.runJS()">🧹 Sort JS blocks</button>
-                    <button class="tool-btn" onclick="Nexus.defrag.sequenceHTML()">🧹 Sort HTML</button>
+                    <button class="tool-btn" onclick="Nexus.defrag.runJS()" data-langs="js,mjs,jsx">🧹 Sort JS blocks</button>
+                    <button class="tool-btn" onclick="Nexus.defrag.sequenceHTML()" data-langs="html,htm">🧹 Sort HTML</button>
                     <button class="tool-btn" onclick="Nexus.converters.sortLines()">↕️ Sort lines</button>
                     <button class="tool-btn" onclick="Nexus.converters.sortUnique()">↕️ Sort + dedupe</button>
                     <button class="tool-btn" onclick="Nexus.converters.lineEndings('lf')">↵ To LF</button>
@@ -614,10 +593,8 @@
                     <button class="tool-btn" style="grid-column:span 2;" onclick="Nexus.refactor.renameGlobal()">✏️ Rename identifier everywhere</button>
                 </div>
             </div>
-        </details>
-
-        <!-- ============ 4. CONVERT — turn X into Y =================== -->
-        <details class="diag-section" data-tools>
+        </details></section>
+    <section class="tools-tab-panel" data-tools-panel="convert"><details class="diag-section" data-tools>
             <summary>Convert</summary>
             <div class="diag-body">
                 <div style="font-size:9px; opacity:0.55; margin:0 0 8px;">Saves the result as a NEW file — your original is never overwritten.</div>
@@ -679,10 +656,8 @@
                     <button class="tool-btn" style="grid-column:span 2;" onclick="Nexus.converters.subsText()">Subtitles → plain text</button>
                 </div>
             </div>
-        </details>
-
-        <!-- ============ 5. PROJECT — across many files =============== -->
-        <details class="diag-section" data-tools>
+        </details></section>
+    <section class="tools-tab-panel" data-tools-panel="project"><details class="diag-section" data-tools>
             <summary>Whole project</summary>
             <div class="diag-body">
                 <div class="grid-2">
@@ -696,10 +671,7 @@
                 </div>
                 <button class="tool-btn btn-gold" style="width:100%; margin-top:8px;" onclick="Nexus.buildPipeline.run()">🚀 Production build</button>
             </div>
-        </details>
-
-        <!-- ============ 6. LIBRARY & LEARN ========================== -->
-        <details class="diag-section" data-tools>
+        </details><details class="diag-section" data-tools>
             <summary>Library</summary>
             <div class="diag-body">
                 <div class="grid-2">
@@ -709,10 +681,8 @@
                     <button class="tool-btn" onclick="Nexus.UI.openModal('manual')">❓ Help</button>
                 </div>
             </div>
-        </details>
-
-        <!-- ============ 7. ADVANCED — rarely needed, kept last ======= -->
-        <details class="diag-section" data-tools>
+        </details></section>
+    <section class="tools-tab-panel" data-tools-panel="advanced"><details class="diag-section" data-tools>
             <summary>Console &amp; Advanced</summary>
             <div class="diag-body">
                 <button class="tool-btn" style="width:100%;" onclick="Nexus.dreamer.startNightCycle()">🌙 Stress test (Night Cycle)</button>
@@ -730,10 +700,8 @@
                 </div>
                 <div id="diagOut" class="mini-console" style="min-height:100px; max-height:45vh; overflow-y:auto; overflow-x:auto; -webkit-overflow-scrolling:touch; overscroll-behavior:contain;">[System Standby]</div>
             </div>
-        </details>
-
-        <div id="utilMirrorContainer"></div>
-    </div>
+        </details></section>
+  </div>
 </aside>
 
 
@@ -901,8 +869,8 @@
                 <div class="man-h2" style="color:var(--gold); font-weight:bold;">Bracket → Select Lock → Chunk Editor</div>
                 <div class="man-p">Place your cursor on a bracket, turn on <b>Select Lock</b> (🎮 drawer, or the footer), then tap <b>Match Bracket</b> — instead of just moving the cursor, this now extends your selection across everything between the two brackets. Tap <b>Edit Chunk</b> next and that exact highlighted range opens in the isolated chunk editor, ready to edit on its own.</div>
 
-                <div class="man-h2" style="color:var(--gold); font-weight:bold;">Right-Side Panel &amp; Utility Bar Mirror</div>
-                <div class="man-p">The right panel's <b>Quick Tools (Mirror)</b> section mirrors the last 6 tools from your utility bar layout, so frequently-used tools are reachable without opening the full utility bar. Customize which tools appear (Settings → Customize Utility Bar).</div>
+                <div class="man-h2" style="color:var(--gold); font-weight:bold;">Right-Side Panels</div>
+                <div class="man-p">The right edge has two independent panels: swipe inward from the upper half for Diagnostics, or from the lower half for Tools. The Tools panel groups the full toolset into Code, Convert, Project, and Advanced tabs. Its search checks every category and jumps to a category containing matches. The utility bar remains independently customizable.</div>
 
                 <div class="man-h2" style="color:var(--gold); font-weight:bold;">Editor Shortcuts Bar</div>
                 <div class="man-p">The row directly under the ribbon: Undo, Redo, Insert Tab, Fold, Select All, <b>Duplicate Line</b>, <b>Toggle Comment</b> (works in JS/CSS with <code>//</code> or <code>/* */</code>, and in HTML with <code>&lt;!-- --&gt;</code> — auto-detected from the file's extension), Copy/Cut/Paste, Find &amp; Replace, and Run.</div>
