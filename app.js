@@ -1699,7 +1699,7 @@ _detectMissingImports(srcCode) {
     const isMarkup = ['html', 'htm', 'svg', 'vue'].includes(ext);
     const importRegex = isMarkup
         ? /(?:\bsrc=['"]([^'"]+)['"])|(?:\bhref=['"]([^'"]+)['"])/g
-        : /(?:^|[\s;{}])import\s+(?:[^'"();]*?\sfrom\s+)?['"]([^'"]+)['"]|(?:\brequire\(\s*['"]([^'"]+)['"]\s*\))/g;
+        : /(?:^|[\s;{}])(?:import|export)\s+(?:[^'"();]*?\sfrom\s+)?['"]([^'"]+)['"]|(?:\bimport\s*\(\s*['"]([^'"]+)['"]\s*\))|(?:\brequire\(\s*['"]([^'"]+)['"]\s*\))/g;
     const seen = new Set();
     const missing = [];
     let m;
@@ -3120,31 +3120,34 @@ clearAll() {
 
 mergeAllJS() {
     const jsFiles = Object.keys(Nexus.state.Vfs).filter(f => f.toLowerCase().endsWith('.js'));
-    if (jsFiles.length < 2) return alert("Need 2+ .js files to merge.");
-    const newName = prompt("Merged JS filename:", "bundle.js");
-    if (!newName) return;
+    if (jsFiles.length < 2) return Nexus.shell.out('Need at least two .js files to merge.', 'warn');
+    const requested = prompt('Merged JS filename:', 'bundle.js');
+    if (!requested || !requested.trim()) return;
+    let newName = requested.trim();
+    if (!/\.js$/i.test(newName)) newName += '.js';
+    const dot = newName.toLowerCase().lastIndexOf('.js');
+    const stem = newName.slice(0, dot), ext = newName.slice(dot);
+    let suffix = 2;
+    while (Nexus.state.Vfs[newName] !== undefined) newName = `${stem}-${suffix++}${ext}`;
 
-    let combined = "// Merged JS Bundle: " + jsFiles.join(', ') + "\n\n";
-    jsFiles.forEach(f => { combined += "// --- " + f + " ---\n" + (Nexus.state.Vfs[f] || '') + "\n\n"; });
-
+    let combined = '// Merged JS Bundle: ' + jsFiles.join(', ') + '\n\n';
+    jsFiles.forEach(f => { combined += '// --- ' + f + ' ---\n' + (Nexus.state.Vfs[f] || '') + '\n\n'; });
     Nexus.state.Vfs[newName] = combined;
     Nexus.state.originals[newName] = combined;
-    // Same reasoning as combineFiles() just above — a freshly-merged
-    // bundle hasn't diverged from its own just-created content yet.
     Nexus.state.lastSavedContent[newName] = combined;
-    jsFiles.forEach(f => { if (f !== newName) { delete Nexus.state.Vfs[f]; delete Nexus.state.originals[f]; delete Nexus.state.lastSavedContent[f]; const ti = Nexus.state.openTabs.indexOf(f); if (ti !== -1) Nexus.state.openTabs.splice(ti, 1); } });
-    this.saveOpenTabs();
-
+    // A merge creates a new bundle; the source files are deliberately kept
+    // intact so the operation never destroys the project it is combining.
     this.save();
     this.renderAccordion();
     this.switchFile(newName);
-    alert(`Merged ${jsFiles.length} JS files into ${newName}.`);
+    Nexus.shell.out(`Merged ${jsFiles.length} JS files into ${newName}. Original files were kept.`, 'success');
 },
 
 splitJSFile() {
     const file = Nexus.state.activeFile;
     if (!file || !file.toLowerCase().endsWith('.js')) return alert("Active file must be a .js file.");
     const code = Nexus.state.Vfs[file] || "";
+    if (typeof acorn === 'undefined' || typeof acorn.parse !== 'function') return Nexus.shell.out('JavaScript parser did not load. Check the network or cached parser files.', 'warn');
 
     let ast;
     try {
@@ -3186,6 +3189,15 @@ splitJSFile() {
 
     const base = file.replace(/\.js$/i, '');
     let created = 0;
+    const uniqueFileName = desired => {
+        if (Nexus.state.Vfs[desired] === undefined) return desired;
+        const dot = desired.lastIndexOf('.');
+        const stem = dot > desired.lastIndexOf('/') ? desired.slice(0, dot) : desired;
+        const ext = dot > desired.lastIndexOf('/') ? desired.slice(dot) : '';
+        let n = 2, candidate;
+        do { candidate = `${stem}-${n++}${ext}`; } while (Nexus.state.Vfs[candidate] !== undefined);
+        return candidate;
+    };
 
     // A declaration's leading comments belong WITH it. Slicing from one
     // declaration's start to the NEXT one's start put the next function's
@@ -3217,7 +3229,7 @@ splitJSFile() {
     // the fact. It is kept as its own file now instead of thrown away.
     const preamble = code.slice(0, starts[0]).trim();
     if (preamble) {
-        const pName = `${base}.preamble.js`;
+        const pName = uniqueFileName(`${base}.preamble.js`);
         const body = preamble + '\n';
         Nexus.state.Vfs[pName] = body;
         Nexus.state.originals[pName] = body;
@@ -3229,23 +3241,18 @@ splitJSFile() {
         const start = starts[i];
         const end = endWithTrailing(found[i].end);
         const chunk = code.substring(start, end).trim();
-        const newName = `${base}.${found[i].name}.js`;
+        const newName = uniqueFileName(`${base}.${found[i].name}.js`);
         Nexus.state.Vfs[newName] = chunk;
         Nexus.state.originals[newName] = chunk;
         Nexus.state.lastSavedContent[newName] = chunk;
         created++;
     }
-    delete Nexus.state.Vfs[file];
-    delete Nexus.state.originals[file];
-    delete Nexus.state.lastSavedContent[file];
-    {
-        const ti = Nexus.state.openTabs.indexOf(file);
-        if (ti !== -1) { Nexus.state.openTabs.splice(ti, 1); this.saveOpenTabs(); }
-    }
-
+    // Keep the original as a recoverable source copy. Generated names are
+    // made unique above, so splitting cannot silently overwrite an existing
+    // file or another declaration with the same name.
     this.save();
     this.renderAccordion();
-    Nexus.shell.out(`Split "${file}" into ${created} files.` + (preamble ? ' Code before the first declaration was kept in .preamble.js.' : ''), 'success');
+    Nexus.shell.out(`Split "${file}" into ${created} new files. Original file was kept.` + (preamble ? ' Code before the first declaration was kept in a preamble file.' : ''), 'success');
 },
 
 bundleToHTML() {
@@ -5093,6 +5100,7 @@ Sentinel : {
        runMedicAST() { 
            if (!Nexus.state.activeFile) return this.log("[MEDIC AST] No file open — open or create a file first.", "warn");
            if (this.isLocked()) return this.log("[MEDIC] EDITOR LOCKED. Cannot rebuild.", "danger");
+           if (typeof acorn === 'undefined' || typeof acorn.parse !== 'function' || typeof astring === 'undefined' || typeof astring.generate !== 'function') return this.log('[MEDIC AST] Parser or code generator did not load. Check the network or cached library files.', 'warn');
            
            const ext = Nexus.state.activeFile.split('.').pop().toLowerCase();
            if (ext !== 'js') return this.log("[MEDIC AST] Logic rebuild only supports raw .js files.", "warn");
@@ -5134,6 +5142,7 @@ Sentinel : {
            let result;
            try {
                if (ext === 'js') {
+                   if (typeof acorn === 'undefined' || typeof acorn.parse !== 'function') return this.log('[STRIP COMMENTS] JavaScript parser did not load. Check the network or cached parser files.', 'warn');
                    result = this._stripJsComments(code);
                } else if (ext === 'css') {
                    result = code.replace(/\/\*[\s\S]*?\*\//g, '');
@@ -5477,38 +5486,55 @@ Sentinel : {
        },
 
        // YAML validator: deliberately validation-only, not a formatter.
-       // Unlike JSON (parse -> stringify is safe and lossless), YAML's
-       // structure is indentation-significant and has enough syntax
-       // variety (anchors, block scalars, flow style, multi-document
-       // files) that a naive reparse-and-reprint here risks silently
-       // reformatting a person's config file into something subtly
-       // different from what they wrote — a much worse failure mode than
-       // just telling them where a problem is. Checks the things that
-       // reliably break YAML without needing a full parser: tabs (YAML
-       // forbids tab indentation entirely), inconsistent indent step
-       // sizes between sibling keys, and unclosed quotes.
+       // This lightweight pass catches tab indentation, unclosed quoted
+       // scalars, and child indentation beneath a scalar value. It is not a
+       // complete YAML parser and does not claim to validate anchors,
+       // aliases, block scalars, or every indentation grammar edge case.
        validateYAML() {
            if (!Nexus.state.activeFile) return this.log("[YAML CHECK] No file open — open or create a file first.", "warn");
            const code = this.getLiveCode();
            const lines = code.split('\n');
            const problems = [];
+           let previous = null;
 
            lines.forEach((line, i) => {
-               if (line.startsWith('\t') || /^\s*\t/.test(line)) {
+               if (!line.trim() || line.trim().startsWith('#')) return;
+               if (/^\s*\t/.test(line)) {
                    problems.push(`Line ${i + 1}: tab character used for indentation (YAML requires spaces).`);
                }
-               const singleQuotes = (line.match(/'/g) || []).length;
-               const doubleQuotes = (line.match(/"/g) || []).length;
-               if (singleQuotes % 2 !== 0 && !line.trim().startsWith('#')) {
-                   problems.push(`Line ${i + 1}: odd number of single quotes — possibly unclosed string.`);
+               const indent = (line.match(/^ */) || [''])[0].length;
+               const body = line.trim();
+               if (previous && indent > previous.indent) {
+                   const parentAllowsChildren = /:\s*$/.test(previous.body)
+                       || /^-\s*$/.test(previous.body)
+                       || /^-\s*[^:]+:\s*.+$/.test(previous.body)
+                       || /:\s*[|>]\s*$/.test(previous.body);
+                   if (!parentAllowsChildren) {
+                       problems.push(`Line ${i + 1}: indentation increases beneath a scalar value on line ${previous.line}; check the nesting level.`);
+                   }
                }
-               if (doubleQuotes % 2 !== 0 && !line.trim().startsWith('#')) {
-                   problems.push(`Line ${i + 1}: odd number of double quotes — possibly unclosed string.`);
+
+               let quote = null;
+               for (let j = 0; j < line.length; j++) {
+                   const ch = line[j];
+                   if (quote === '"') {
+                       if (ch === '\\') { j++; continue; }
+                       if (ch === '"') quote = null;
+                   } else if (quote === "'") {
+                       if (ch === "'" && line[j + 1] === "'") { j++; continue; }
+                       if (ch === "'") quote = null;
+                   } else {
+                       if (ch === '#' && (j === 0 || /\s/.test(line[j - 1]))) break;
+                       if (ch === '"') quote = '"';
+                       else if (ch === "'" && (j === 0 || /[:\s\[\]{},-]/.test(line[j - 1]))) quote = "'";
+                   }
                }
+               if (quote) problems.push(`Line ${i + 1}: possibly unclosed ${quote === '"' ? 'double' : 'single'}-quoted string.`);
+               previous = { indent, body, line: i + 1 };
            });
 
            if (problems.length === 0) {
-               this.log("[YAML CHECK] No structural issues found (tabs, unclosed quotes).", "success");
+               this.log("[YAML CHECK] No tabs, unclosed quotes, or obvious scalar-indentation errors found. This is a lightweight check, not full YAML validation.", "success");
            } else {
                this.log(`[YAML CHECK] ${problems.length} issue(s) found:\n` + problems.slice(0, 10).join('\n'), "warn");
            }
@@ -5525,23 +5551,21 @@ Sentinel : {
            if (!Nexus.state.activeFile) return this.log("[FORMAT SQL] No file open — open or create a file first.", "warn");
            if (this.isLocked()) return this.log("[FORMAT SQL] EDITOR LOCKED. Cannot modify.", "danger");
            const code = this.getLiveCode();
-           const CLAUSES = ['SELECT', 'FROM', 'WHERE', 'GROUP BY', 'ORDER BY', 'HAVING', 'LIMIT', 'JOIN', 'LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'OUTER JOIN', 'UNION', 'INSERT INTO', 'VALUES', 'UPDATE', 'SET', 'DELETE FROM', 'AND', 'OR'];
+           const CLAUSES = ['LEFT JOIN', 'RIGHT JOIN', 'INNER JOIN', 'OUTER JOIN', 'INSERT INTO', 'DELETE FROM', 'GROUP BY', 'ORDER BY', 'SELECT', 'FROM', 'WHERE', 'HAVING', 'LIMIT', 'JOIN', 'UNION', 'VALUES', 'UPDATE', 'SET', 'AND', 'OR'];
 
            try {
                // Protect string literals from keyword-casing/line-breaking
-               // by swapping them for placeholders, formatting, then
-               // restoring — the same guard technique used elsewhere in
-               // this file for comment-safe transforms.
+               // by swapping them for placeholders, then match all clauses
+               // in one longest-first pass. Separate sequential replacements
+               // split compound clauses such as LEFT JOIN into two lines.
                const strings = [];
                let protectedCode = code.replace(/'[^']*'|"[^"]*"/g, (m) => {
                    strings.push(m);
                    return `\u0000${strings.length - 1}\u0000`;
                });
-
-               CLAUSES.forEach(clause => {
-                   const re = new RegExp(`\\b${clause.replace(' ', '\\s+')}\\b`, 'gi');
-                   protectedCode = protectedCode.replace(re, `\n${clause}`);
-               });
+               const clausePattern = CLAUSES.map(c => c.replace(/\s+/g, '\\s+')).join('|');
+               const clauseRe = new RegExp(`\\b(?:${clausePattern})\\b`, 'gi');
+               protectedCode = protectedCode.replace(clauseRe, match => `\n${match.toUpperCase()}`);
 
                // Collapse any run of spaces left over from the clause
                // replacement (e.g. two spaces where a keyword used to sit)
@@ -5619,20 +5643,19 @@ Sentinel : {
            if (!Nexus.state.activeFile) {
                const out = document.getElementById('diagOut');
                if (out) out.innerHTML = `<div style="color:var(--gold); font-weight:bold;">No file open — open or create a file first.</div>`;
+               Nexus.UI.revealConsole && Nexus.UI.revealConsole();
                return;
            }
            const code = Nexus.state.Vfs[Nexus.state.activeFile] || "";
-           const deps = code.match(/(?:import\s+.*?from\s+['"]([^'"]+)['"])|(?:require\(['"]([^'"]+)['"]\))|(?:src=['"]([^'"]+)['"])|(?:href=['"]([^'"]+)['"])/g);
+           const depRe = /(?:\b(?:import|export)\s+(?:[^'"();]*?\sfrom\s+)?['"]([^'"]+)['"])|(?:\bimport\s*\(\s*['"]([^'"]+)['"]\s*\))|(?:\brequire\(\s*['"]([^'"]+)['"]\s*\))|(?:\b(?:src|href)=['"]([^'"]+)['"])/g;
+           const deps = Array.from(code.matchAll(depRe), m => ({ path: m[1] || m[2] || m[3] || m[4], index: m.index })).filter(d => d.path);
            
-           if (!deps || deps.length === 0) {
+           if (!deps.length) {
                this.log("SCAN IMPORTS: No external dependencies detected.", "success");
                return;
            }
 
-           const cleanDeps = deps.map(d => {
-               const match = d.match(/['"]([^'"]+)['"]/);
-               return match ? match[1] : d;
-           });
+           const cleanDeps = deps.map(d => d.path);
            const uniqueDeps = [...new Set(cleanDeps)];
            // Cross-object call: _resolveVfsPath/_detectMissingImports live
            // on Nexus.auditor (that's where the orphan-ID checker's own
@@ -5646,7 +5669,8 @@ Sentinel : {
 
            let htmlOut = `<div style="color:var(--accent); margin-bottom:10px; font-weight:bold;">DETECTED ${uniqueDeps.length} DEPENDENCIES:</div>`;
            uniqueDeps.forEach(dep => {
-               const idx = code.indexOf(dep);
+               const occurrence = deps.find(d => d.path === dep);
+               const idx = occurrence ? occurrence.index : code.indexOf(dep);
                const line = idx >= 0 ? code.slice(0, idx).split('\n').length : null;
                const clickable = line != null;
                const isMissing = missingSet.has(dep);
@@ -5655,7 +5679,9 @@ Sentinel : {
                htmlOut += `<div ${clickable ? `onclick="Nexus.UI.jumpToLine(${line})" style="cursor:pointer;"` : ''} style="color:${color}; font-size:11px; margin-bottom:4px; padding-left:10px; border-left:2px solid ${isMissing ? 'var(--danger)' : 'var(--border)'}; display:flex; justify-content:space-between; align-items:center;"><span>${icon} ${dep}${isMissing ? ' (not found)' : ''}</span>${clickable ? `<span style="font-size:9px; opacity:0.6; white-space:nowrap;">LN ${line} →</span>` : ''}</div>`;
            });
 
-           document.getElementById('diagOut').innerHTML = htmlOut;
+           const output = document.getElementById('diagOut');
+           if (output) output.innerHTML = htmlOut;
+           Nexus.UI.revealConsole && Nexus.UI.revealConsole();
        },
 
    
@@ -7483,6 +7509,9 @@ inject() {
 
        // --- 3. STRESS TESTING & NIGHT CYCLE ---
        async startNightCycle() {
+           if (typeof acorn === 'undefined' || typeof acorn.parse !== 'function' || !acorn.walk || typeof acorn.walk.simple !== 'function') {
+               return Nexus.Sentinel.log('[DREAMER] Stress test requires the Acorn parser and walk plugin. Check the network or cached library files.', 'warn');
+           }
            Nexus.Sentinel.log("[DREAMER] Initiating Background Stress Test...", "accent");
            const testPromises = [];
 
@@ -8539,7 +8568,9 @@ self.addEventListener('fetch', (e) => {
                .map(b => b.toString(16).padStart(2, '0')).join(' ');
        },
        hexToText(hex) {
-           const bytes = (hex.match(/[0-9a-fA-F]{2}/g) || []).map(h => parseInt(h, 16));
+           const compact = String(hex).replace(/\s+/g, '');
+           if (compact.length % 2 !== 0 || /[^0-9a-fA-F]/.test(compact)) throw new Error('Enter hexadecimal bytes in complete two-digit pairs.');
+           const bytes = (compact.match(/[0-9a-fA-F]{2}/g) || []).map(h => parseInt(h, 16));
            return new TextDecoder().decode(new Uint8Array(bytes));
        },
 
@@ -8625,65 +8656,146 @@ self.addEventListener('fetch', (e) => {
        // mangle real config files.
        jsonToYaml(text) {
            const data = JSON.parse(text);
-           const needsQuote = s => /^[\s]|[\s]$|^[-?:,\[\]{}#&*!|>'"%@`]|^(true|false|null|~|-?\d+(\.\d+)?)$/i.test(s) || s === '';
-           const emit = (v, ind) => {
-               const pad = '  '.repeat(ind);
-               if (v === null) return 'null';
-               if (Array.isArray(v)) {
-                   if (!v.length) return '[]';
-                   return '\n' + v.map(x => pad + '- ' + emit(x, ind + 1).replace(/^\n/, '')).join('\n');
-               }
-               if (typeof v === 'object') {
-                   const k = Object.keys(v);
-                   if (!k.length) return '{}';
-                   return '\n' + k.map(key => {
-                       const val = emit(v[key], ind + 1);
-                       return pad + key + ':' + (val.startsWith('\n') ? val : ' ' + val);
+           const quoteString = value => {
+               const s = String(value);
+               const needsQuote = s === '' || /^[\s]|[\s]$|^[-?:,\[\]{}#&*!|>'"%@`]|^(true|false|null|~|-?\d+(\.\d+)?)$/i.test(s) || /:\s|\s#/.test(s);
+               return needsQuote ? JSON.stringify(s) : s;
+           };
+           const keyText = key => /^[A-Za-z_][\w-]*$/.test(key) ? key : JSON.stringify(key);
+           const scalar = value => {
+               if (value === null) return 'null';
+               if (typeof value === 'string') return quoteString(value);
+               if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+               if (Array.isArray(value) && value.length === 0) return '[]';
+               if (value && typeof value === 'object' && Object.keys(value).length === 0) return '{}';
+               return null;
+           };
+           const emit = (value, indent = 0) => {
+               const pad = '  '.repeat(indent);
+               const atom = scalar(value);
+               if (atom !== null) return atom;
+               if (Array.isArray(value)) {
+                   return '\n' + value.map(item => {
+                       const itemAtom = scalar(item);
+                       if (itemAtom !== null) return pad + '- ' + itemAtom;
+                       if (item && typeof item === 'object' && !Array.isArray(item)) {
+                           const entries = Object.entries(item);
+                           if (!entries.length) return pad + '- {}';
+                           const [firstKey, firstValue] = entries[0];
+                           const firstAtom = scalar(firstValue);
+                           const firstLine = pad + '- ' + keyText(firstKey) + ':' + (firstAtom !== null ? ' ' + firstAtom : emit(firstValue, indent + 2));
+                           const rest = entries.slice(1).map(([key, val]) => {
+                               const v = scalar(val);
+                               return '  '.repeat(indent + 1) + keyText(key) + ':' + (v !== null ? ' ' + v : emit(val, indent + 2));
+                           });
+                           return [firstLine, ...rest].join('\n');
+                       }
+                       return pad + '-' + emit(item, indent + 1);
                    }).join('\n');
                }
-               if (typeof v === 'string') return needsQuote(v) ? JSON.stringify(v) : v;
-               return String(v);
+               const entries = Object.entries(value);
+               if (!entries.length) return '{}';
+               return '\n' + entries.map(([key, val]) => {
+                   const v = scalar(val);
+                   return pad + keyText(key) + ':' + (v !== null ? ' ' + v : emit(val, indent + 1));
+               }).join('\n');
            };
            return emit(data, 0).replace(/^\n/, '') + '\n';
        },
 
        yamlToJson(text) {
-           const lines = text.replace(/\r\n/g, '\n').split('\n').filter(l => l.trim() && !/^\s*#/.test(l));
-           const root = {}; const stack = [{ indent: -1, node: root }];
-           const coerce = s => {
-               s = s.trim();
-               if (s === '') return '';
-               if (/^".*"$/.test(s) || /^'.*'$/.test(s)) return s.slice(1, -1);
-               if (/^(true|false)$/i.test(s)) return s.toLowerCase() === 'true';
-               if (/^null$|^~$/i.test(s)) return null;
-               if (/^-?\d+(\.\d+)?$/.test(s)) return Number(s);
-               return s;
-           };
-           lines.forEach(line => {
-               const indent = line.match(/^\s*/)[0].length;
-               const body = line.trim();
-               while (stack.length > 1 && indent <= stack[stack.length - 1].indent) stack.pop();
-               const top = stack[stack.length - 1];
-               if (body.startsWith('- ')) {
-                   if (top.lastKey) {
-                       const parent = top.node;
-                       if (!Array.isArray(parent[top.lastKey])) parent[top.lastKey] = [];
-                       parent[top.lastKey].push(coerce(body.slice(2)));
-                   }
-                   return;
+           // A deliberately bounded YAML subset: nested mappings, scalar
+           // lists, lists of mappings, quoted strings, and primitive values.
+           // Reject advanced YAML features rather than silently misreading them.
+           const source = String(text).replace(/\r\n/g, '\n');
+           if (/^\s*(?:---|\.\.\.)\s*$/m.test(source)) throw new Error('Multi-document YAML is not supported by this converter.');
+           if (/^\s*(?:[^#\n]+:\s*|-)\s*[&*][A-Za-z0-9_-]+/m.test(source)) throw new Error('YAML anchors and aliases are not supported by this converter.');
+           if (/^\s*[^#\n]+:\s*[|>][+-]?\s*(?:#.*)?$/m.test(source)) throw new Error('YAML block scalars are not supported by this converter.');
+           if (/^\s*[^#\n]+:\s*[\[{].+[\]}]\s*(?:#.*)?$/m.test(source)) throw new Error('Non-empty flow-style YAML collections are not supported by this converter.');
+           const lines = source.split('\n')
+               .map((raw, index) => ({ raw, index, indent: (raw.match(/^ */) || [''])[0].length, body: raw.trim() }))
+               .filter(line => line.body && !line.body.startsWith('#'));
+           const scalar = raw => {
+               const value = raw.trim();
+               if (value === '') return null;
+               if (value === '[]') return [];
+               if (value === '{}') return {};
+               if (value.startsWith('"') && value.endsWith('"')) {
+                   try { return JSON.parse(value); } catch (e) { return value.slice(1, -1); }
                }
-               const ci = body.indexOf(':');
-               if (ci < 0) return;
-               const key = body.slice(0, ci).trim();
-               const val = body.slice(ci + 1).trim();
-               top.lastKey = key;
-               if (val === '') {
-                   const child = {};
-                   top.node[key] = child;
-                   stack.push({ indent, node: child });
-               } else top.node[key] = coerce(val);
-           });
-           return JSON.stringify(root, null, 2);
+               if (value.startsWith("'") && value.endsWith("'")) return value.slice(1, -1).replace(/''/g, "'");
+               if (/^(true|false)$/i.test(value)) return value.toLowerCase() === 'true';
+               if (/^(null|~)$/i.test(value)) return null;
+               if (/^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i.test(value)) return Number(value);
+               return value;
+           };
+           const splitPair = body => {
+               let quote = null;
+               for (let i = 0; i < body.length; i++) {
+                   const ch = body[i];
+                   if (quote) {
+                       if (ch === quote && body[i - 1] !== '\\') quote = null;
+                   } else if (ch === '"' || ch === "'") quote = ch;
+                   else if (ch === ':' && (i === body.length - 1 || /\s/.test(body[i + 1]))) {
+                       const rawKey = body.slice(0, i).trim();
+                       let key = rawKey;
+                       if ((rawKey.startsWith('"') && rawKey.endsWith('"')) || (rawKey.startsWith("'") && rawKey.endsWith("'"))) key = scalar(rawKey);
+                       return [String(key), body.slice(i + 1).trim()];
+                   }
+               }
+               return null;
+           };
+           let cursor = 0;
+           const parseBlock = indent => {
+               if (cursor >= lines.length) return {};
+               const isArray = lines[cursor].indent === indent && /^-(?:\s|$)/.test(lines[cursor].body);
+               const result = isArray ? [] : {};
+               while (cursor < lines.length) {
+                   const line = lines[cursor];
+                   if (line.indent < indent) break;
+                   if (line.indent > indent) break;
+                   if (isArray) {
+                       if (!/^-(?:\s|$)/.test(line.body)) break;
+                       const rest = line.body.replace(/^-\s?/, '');
+                       cursor++;
+                       if (!rest) {
+                           if (cursor < lines.length && lines[cursor].indent > indent) result.push(parseBlock(lines[cursor].indent));
+                           else result.push(null);
+                           continue;
+                       }
+                       const pair = splitPair(rest);
+                       if (pair) {
+                           const item = {};
+                           if (pair[1] === '') {
+                               if (cursor < lines.length && lines[cursor].indent > indent + 1) item[pair[0]] = parseBlock(lines[cursor].indent);
+                               else item[pair[0]] = null;
+                           } else item[pair[0]] = scalar(pair[1]);
+                           if (cursor < lines.length && lines[cursor].indent > indent) {
+                               const continuation = parseBlock(lines[cursor].indent);
+                               if (continuation && !Array.isArray(continuation) && typeof continuation === 'object') Object.assign(item, continuation);
+                           }
+                           result.push(item);
+                       } else if (cursor < lines.length && lines[cursor].indent > indent && (rest === '|' || rest === '>')) {
+                           // Block scalar syntax is intentionally not interpreted.
+                           result.push(rest);
+                       } else result.push(scalar(rest));
+                   } else {
+                       if (/^-(?:\s|$)/.test(line.body)) break;
+                       const pair = splitPair(line.body);
+                       if (!pair) { cursor++; continue; }
+                       cursor++;
+                       if (pair[1] === '') {
+                           result[pair[0]] = cursor < lines.length && lines[cursor].indent > indent
+                               ? parseBlock(lines[cursor].indent)
+                               : null;
+                       } else result[pair[0]] = scalar(pair[1]);
+                   }
+               }
+               return result;
+           };
+           if (!lines.length) return '{}';
+           const parsed = parseBlock(lines[0].indent);
+           return JSON.stringify(parsed, null, 2);
        },
 
        // ---- XML -------------------------------------------------------
@@ -8703,8 +8815,8 @@ self.addEventListener('fetch', (e) => {
                const nameMatch = inner.match(/^([\w:.-]+)/);
                const name = nameMatch ? nameMatch[1] : 'node';
                const node = {};
-               const attrRe = /([\w:.-]+)\s*=\s*"([^"]*)"/g; let a;
-               while ((a = attrRe.exec(inner))) node['@' + a[1]] = self.unescapeHtml(a[2]);
+               const attrRe = /([\w:.-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g; let a;
+               while ((a = attrRe.exec(inner))) node['@' + a[1]] = self.unescapeHtml(a[2] !== undefined ? a[2] : a[3]);
                i = close + 1;
                if (selfClose) return { name, node };
                let text = '';
@@ -8737,11 +8849,16 @@ self.addEventListener('fetch', (e) => {
            const esc = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
            const build = (name, val, ind) => {
                const pad = '  '.repeat(ind);
+               if (!/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(name)) throw new Error(`Invalid XML element name: ${name}`);
                if (val === null || val === undefined) return `${pad}<${name}/>`;
                if (Array.isArray(val)) return val.map(v => build(name, v, ind)).join('\n');
                if (typeof val === 'object') {
                    const attrs = Object.keys(val).filter(k => k.startsWith('@'))
-                       .map(k => ` ${k.slice(1)}="${esc(val[k])}"`).join('');
+                       .map(k => {
+                           const attrName = k.slice(1);
+                           if (!/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(attrName)) throw new Error(`Invalid XML attribute name: ${attrName}`);
+                           return ` ${attrName}="${esc(val[k])}"`;
+                       }).join('');
                    const kids = Object.keys(val).filter(k => !k.startsWith('@') && k !== '#text');
                    const txt = val['#text'];
                    if (!kids.length && txt === undefined) return `${pad}<${name}${attrs}/>`;
@@ -8805,8 +8922,9 @@ self.addEventListener('fetch', (e) => {
            const q = v => v === null || v === undefined ? 'NULL'
                : typeof v === 'number' || typeof v === 'boolean' ? String(v)
                : `'${String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/'/g, "''")}'`;
+           const ident = name => `"${String(name).replace(/"/g, '""')}"`;
            const keys = [...new Set(rows.flatMap(r => Object.keys(r || {})))];
-           return rows.map(r => `INSERT INTO ${t} (${keys.join(', ')}) VALUES (${keys.map(k => q(r ? r[k] : null)).join(', ')});`).join('\n') + '\n';
+           return rows.map(r => `INSERT INTO ${ident(t)} (${keys.map(ident).join(', ')}) VALUES (${keys.map(k => q(r ? r[k] : null)).join(', ')});`).join('\n') + '\n';
        },
 
        csvToMarkdown(text, delim) {
@@ -8891,13 +9009,27 @@ self.addEventListener('fetch', (e) => {
        numberBases(text) {
            const out = [];
            text.split(/\s+/).filter(Boolean).forEach(tok => {
-               let n;
-               if (/^0x/i.test(tok)) n = parseInt(tok, 16);
-               else if (/^0b/i.test(tok)) n = parseInt(tok.slice(2), 2);
-               else if (/^0o/i.test(tok)) n = parseInt(tok.slice(2), 8);
-               else n = Number(tok);
+               const sign = tok.startsWith('-') ? -1n : 1n;
+               const unsigned = tok.replace(/^[+-]/, '');
+               let integer = null;
+               try {
+                   if (/^0x[0-9a-f]+$/i.test(unsigned)) integer = BigInt(unsigned);
+                   else if (/^0b[01]+$/i.test(unsigned)) integer = BigInt(unsigned);
+                   else if (/^0o[0-7]+$/i.test(unsigned)) integer = BigInt(unsigned);
+                   else if (/^\d+$/.test(unsigned)) integer = BigInt(unsigned);
+               } catch (e) { integer = null; }
+               if (integer !== null) {
+                   integer *= sign;
+                   const abs = integer < 0n ? -integer : integer;
+                   const prefix = integer < 0n ? '-' : '';
+                   out.push(`${tok}  ->  dec ${integer}  hex ${prefix}0x${abs.toString(16)}  bin ${prefix}0b${abs.toString(2)}  oct ${prefix}0o${abs.toString(8)}`);
+                   return;
+               }
+               const n = Number(tok);
                if (!Number.isFinite(n)) { out.push(`${tok}  ->  (not a number)`); return; }
-               out.push(`${tok}  ->  dec ${n}  hex 0x${(n >>> 0).toString(16)}  bin 0b${(n >>> 0).toString(2)}  oct 0o${(n >>> 0).toString(8)}`);
+               const abs = Math.abs(n);
+               const prefix = n < 0 ? '-' : '';
+               out.push(`${tok}  ->  dec ${n}  hex ${prefix}0x${abs.toString(16)}  bin ${prefix}0b${abs.toString(2)}  oct ${prefix}0o${abs.toString(8)}`);
            });
            return out.join('\n') + '\n';
        },
@@ -8906,7 +9038,8 @@ self.addEventListener('fetch', (e) => {
            const out = [];
            text.split(/\s+/).filter(Boolean).forEach(tok => {
                let d = null;
-               if (/^\d{10}$/.test(tok)) d = new Date(+tok * 1000);        // seconds
+               if (/^[+-]?0$/.test(tok)) d = new Date(0);                         // explicit Unix epoch zero
+               else if (/^\d{10}$/.test(tok)) d = new Date(+tok * 1000);        // seconds
                else if (/^\d{13}$/.test(tok)) d = new Date(+tok);           // milliseconds
                else { const p = Date.parse(tok); if (!isNaN(p)) d = new Date(p); }
                if (!d || isNaN(d.getTime())) { out.push(`${tok}  ->  (unrecognised)`); return; }
@@ -9051,6 +9184,7 @@ self.addEventListener('fetch', (e) => {
            return blocks.map((b, i) => {
                // Drop any VTT cue identifier; SRT numbers sequentially itself
                const timeIdx = b.findIndex(l => l.includes('-->'));
+               if (timeIdx < 0) throw new Error(`VTT cue ${i + 1} has no timestamp line.`);
                const time = (b[timeIdx] || '').replace(/\./g, ',').replace(/\s*-->\s*/, ' --> ').split(' ').slice(0, 3).join(' ');
                const textLines = b.slice(timeIdx + 1);
                return `${i + 1}\n${time}\n${textLines.join('\n')}`;
@@ -9083,7 +9217,7 @@ self.addEventListener('fetch', (e) => {
        _run(label, newExt, fn) {
            const fname = Nexus.state.activeFile;
            if (!fname) return Nexus.shell.out('Open a file first.', 'warn');
-           if (Nexus.Vfs.isImageFile(fname)) return Nexus.shell.out('Converters work on text files, not images.', 'warn');
+           if (Nexus.Vfs.isBinaryFile(fname)) return Nexus.shell.out('Converters work on text files, not binary files (images or documents).', 'warn');
            const src = Nexus.state.Vfs[fname] || '';
            if (!src.trim()) return Nexus.shell.out('This file is empty — nothing to convert.', 'warn');
 
@@ -9151,7 +9285,7 @@ self.addEventListener('fetch', (e) => {
        lineEndings(kind) {
            const fname = Nexus.state.activeFile;
            if (!fname) return Nexus.shell.out('Open a file first.', 'warn');
-           if (Nexus.Vfs.isImageFile(fname)) return Nexus.shell.out('Not applicable to images.', 'warn');
+           if (Nexus.Vfs.isBinaryFile(fname)) return Nexus.shell.out('Line endings cannot be changed in binary files (images or documents).', 'warn');
            const src = Nexus.state.Vfs[fname] || '';
            const out = kind === 'crlf' ? this.toCRLF(src) : this.toLF(src);
            if (out === src) return Nexus.shell.out(`Already ${kind.toUpperCase()} — nothing changed.`, 'info');
@@ -10315,7 +10449,11 @@ ${body}
 
    defrag: {
        runJS() {
-           if (!Nexus.state.activeFile.endsWith('.js')) return alert("Select .js file.");
+           const file = Nexus.state.activeFile;
+           if (!file) return Nexus.shell.out('Open a .js file first.', 'warn');
+           if (!file.toLowerCase().endsWith('.js')) return Nexus.shell.out('Select a .js file.', 'warn');
+           if (typeof acorn === 'undefined' || typeof acorn.parse !== 'function') return Nexus.shell.out('JavaScript parser did not load. Check the network or cached parser files.', 'warn');
+           if (!confirm('Sort top-level declarations into imports, variables, classes, functions, and executable statements? This can change initialization order. Undo is available if the result is not right.')) return;
            try {
                const code = Nexus.state.Vfs[Nexus.state.activeFile];
                const ast = acorn.parse(code, { ecmaVersion: 2022, sourceType: 'module', ranges: true });
@@ -10373,12 +10511,21 @@ ${body}
            } catch (e) { alert("AST Syntax Fault: " + e.message); }
        },
        sequenceHTML() {
-           const doc = new DOMParser().parseFromString(Nexus.state.Vfs[Nexus.state.activeFile], 'text/html');
-           doc.querySelectorAll('style').forEach(s => doc.head.appendChild(s));
-           doc.querySelectorAll('script').forEach(s => doc.body.appendChild(s));
-           Nexus.state.Vfs[Nexus.state.activeFile] = html_beautify(doc.documentElement.outerHTML, { indent_size: Nexus.state.prefs.tabWidth });
-           Nexus.Vfs.save(); 
-           Nexus.Vfs.switchFile(Nexus.state.activeFile);
+           const file = Nexus.state.activeFile;
+           if (!file) return Nexus.shell.out('Open an HTML file first.', 'warn');
+           if (!/\.html?$/i.test(file)) return Nexus.shell.out('Select an .html or .htm file.', 'warn');
+           if (typeof DOMParser === 'undefined' || typeof html_beautify !== 'function') return Nexus.shell.out('HTML parser or formatter did not load. Check the network or cached tool files.', 'warn');
+           if (!confirm('Move style blocks into the head and scripts to the end of the body, then format this HTML file? Undo is available.')) return;
+           try {
+               const doc = new DOMParser().parseFromString(Nexus.state.Vfs[file] || '', 'text/html');
+               if (!doc.head || !doc.body) return Nexus.shell.out('Could not parse this HTML document.', 'error');
+               doc.querySelectorAll('style').forEach(style => doc.head.appendChild(style));
+               doc.querySelectorAll('script').forEach(script => doc.body.appendChild(script));
+               Nexus.state.Vfs[file] = html_beautify(doc.documentElement.outerHTML, { indent_size: Nexus.state.prefs.tabWidth });
+               Nexus.Vfs.save();
+               Nexus.Vfs.switchFile(file);
+               Nexus.shell.out(`HTML blocks reorganized in ${file}.`, 'success');
+           } catch (e) { Nexus.shell.out(`HTML reorganization failed: ${e.message}`, 'error'); }
        }
    },
    vault: {
@@ -10617,6 +10764,8 @@ merge: {
     open() {
         // Populate selectors with all Vfs files
         const files = Object.keys(Nexus.state.Vfs);
+        if (files.length < 2) return Nexus.shell.out('Merge needs at least two project files.', 'warn');
+        if (typeof Diff === 'undefined' || typeof Diff.diffLines !== 'function') return Nexus.shell.out('The diff engine did not load. Check the network or cached library files.', 'warn');
         const lSel = document.getElementById('mergeLeftSel');
         const rSel = document.getElementById('mergeRightSel');
         
@@ -10958,6 +11107,8 @@ variantMerge: {
 
     open() {
         const files = Object.keys(Nexus.state.Vfs);
+        if (!files.length) return Nexus.shell.out('Variant merge needs at least one project file.', 'warn');
+        if (typeof Diff === 'undefined' || typeof Diff.diffLines !== 'function') return Nexus.shell.out('The diff engine did not load. Check the network or cached library files.', 'warn');
         const mSel = document.getElementById('vmMasterSel');
         if (mSel) {
             mSel.innerHTML = files.map(f => `<option value="${f}">${f}</option>`).join('');
@@ -11463,7 +11614,7 @@ stepViz: {
     },
 
     build(sourceCode, maxSteps = 500) {
-        if (typeof acorn === 'undefined') return { steps: [], error: 'RUNTIME_ERROR', message: 'Acorn parser not loaded yet — try again in a moment.' };
+        if (typeof acorn === 'undefined' || typeof acorn.parse !== 'function') return { steps: [], error: 'RUNTIME_ERROR', message: 'Acorn parser not loaded yet — check the network or cached parser file, then try again.' };
         let ast;
         try {
             ast = acorn.parse(sourceCode, { ecmaVersion: 2022, sourceType: 'script', locations: true, ranges: true });
@@ -11914,11 +12065,11 @@ graph: {
            let m;
 
            // Universal Regex catching for JS Imports, HTML Scripts/Links, and CSS @imports
-           const importRegex = /(?:import|export)\s+(?:.*?\s+from\s+)?['"]([^'"]+)['"]/gi;
+           const importRegex = /(?:\b(?:import|export)\s+(?:[^'"();]*?\s+from\s+)?['"]([^'"]+)['"])|(?:\bimport\s*\(\s*['"]([^'"]+)['"]\s*\))|(?:\brequire\(\s*['"]([^'"]+)['"]\s*\))/gi;
            const htmlRegex = /<(?:script|link)[^>]+(?:src|href)=["']([^"']+)["']/gi;
            const cssRegex = /@import\s+(?:url\()?["']?([^"'\)]+)["']?\)?/gi;
 
-           while((m = importRegex.exec(code))) matches.push(m[1]);
+           while((m = importRegex.exec(code))) matches.push(m[1] || m[2] || m[3]);
            while((m = htmlRegex.exec(code))) matches.push(m[1]);
            while((m = cssRegex.exec(code))) matches.push(m[1]);
 
@@ -14417,6 +14568,7 @@ insertUUID() {
    async runPrettier() {
        if (!Nexus.state.activeFile) return Nexus.shell.out("No file open — open or create a file first.", "warn");
        const ed = document.getElementById('rawTerminal');
+       if (!ed) return Nexus.shell.out('Editor surface is unavailable.', 'error');
        if (ed.hasAttribute('readonly')) return alert("UNLOCK EDITOR FIRST");
        
        const ext = Nexus.state.activeFile.split('.').pop().toLowerCase();
@@ -14429,16 +14581,19 @@ insertUUID() {
        let parser = 'babel';
        
        // THE FIX: Provide all plugins universally. Prettier delegates internally.
-       const plugins = [
-           prettierPlugins.babel, 
-           prettierPlugins.estree, 
-           prettierPlugins.html, 
-           prettierPlugins.postcss
-       ];
+       if (typeof prettier === 'undefined' || typeof prettier.format !== 'function' || typeof prettierPlugins === 'undefined') {
+           return Nexus.shell.out('Prettier is unavailable. Check the network connection or cached formatter files, then try again.', 'warn');
+       }
+       const neededPlugin = ext === 'html' ? prettierPlugins.html
+           : ext === 'css' ? prettierPlugins.postcss
+           : (prettierPlugins.babel && prettierPlugins.estree);
+       if (!neededPlugin) return Nexus.shell.out(`Prettier plugin for .${ext} did not load.`, 'warn');
+       const plugins = [prettierPlugins.babel, prettierPlugins.estree, prettierPlugins.html, prettierPlugins.postcss].filter(Boolean);
 
        if (ext === 'html') { parser = 'html'; } 
        else if (ext === 'css') { parser = 'css'; } 
-       else if (ext !== 'js' && ext !== 'json') return alert("Prettier unsupported here.");
+       else if (ext === 'json') { parser = 'json'; }
+       else if (ext !== 'js') return alert("Prettier unsupported here.");
        
        try {
            const formatted = await prettier.format(code, { 
@@ -14460,8 +14615,7 @@ insertUUID() {
            Nexus.Vfs.save();
            
            const st = document.getElementById('footStatus');
-           st.innerText = "PRETTIFIED (STRICT)"; 
-           st.style.color = "var(--success)";
+           if (st) { st.innerText = "PRETTIFIED (STRICT)"; st.style.color = "var(--success)"; }
            setTimeout(() => Nexus.UI.syncStatus(), 2000);
        } catch(e) { 
            alert("Prettier Error:\n" + e.message); 
@@ -14504,9 +14658,15 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
    runJSBeautify() {
        if (!Nexus.state.activeFile) return Nexus.shell.out("No file open — open or create a file first.", "warn");
        const ed = document.getElementById('rawTerminal');
+       if (!ed) return Nexus.shell.out('Editor surface is unavailable.', 'error');
        if (ed.hasAttribute('readonly')) return alert("UNLOCK EDITOR FIRST");
        
        const ext = Nexus.state.activeFile.split('.').pop().toLowerCase();
+       const formatter = ext === 'html' ? (typeof html_beautify === 'function' ? html_beautify : null)
+           : ext === 'css' ? (typeof css_beautify === 'function' ? css_beautify : null)
+           : (ext === 'js' || ext === 'json') ? (typeof js_beautify === 'function' ? js_beautify : null)
+           : null;
+       if (!formatter) return Nexus.shell.out(`Beautify does not support .${ext} here, or its formatter did not load.`, 'warn');
        
        let code = ed.value;
        if (Nexus.editorCore.isCM6 && Nexus.editorCore.view) {
@@ -14523,13 +14683,7 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
        };
        
        try {
-           if (ext === 'html' && typeof html_beautify === 'function') {
-               code = html_beautify(code, opts);
-           } else if (ext === 'css' && typeof css_beautify === 'function') {
-               code = css_beautify(code, opts);
-           } else if (typeof js_beautify === 'function') {
-               code = js_beautify(code, opts);
-           }
+           code = formatter(code, opts);
            
            if (Nexus.editorCore.isCM6 && Nexus.editorCore.view) {
                Nexus.editorCore.view.dispatch({ changes: { from: 0, to: Nexus.editorCore.view.state.doc.length, insert: code } });
@@ -14542,8 +14696,7 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
            Nexus.Vfs.save();
            
            const st = document.getElementById('footStatus');
-           st.innerText = "BEAUTIFIED";
-           st.style.color = "var(--success)";
+           if (st) { st.innerText = "BEAUTIFIED"; st.style.color = "var(--success)"; }
            setTimeout(() => Nexus.UI.syncStatus(), 2000);
        } catch(e) {
            alert("Beautify engine encountered an error: " + e.message);
@@ -14748,13 +14901,15 @@ const displayErrors = result.errors.filter(e => e.line < 6000).slice(0, 5);
    revealConsole() {
        const out = document.getElementById('diagOut');
        if (!out) return;
+       const panel = document.getElementById('panelTools');
+       if (panel && panel.classList.contains('open')) {
+           const search = document.getElementById('toolFilter');
+           if (search && search.value) { search.value = ''; this.filterTools(''); }
+           this.setToolsTab('advanced');
+       }
        let node = out.parentElement;
        while (node && node.tagName !== 'DETAILS') node = node.parentElement;
        if (node && !node.open) node.open = true;
-
-       // Only scroll if the panel is actually on screen; scrolling a
-       // closed sidebar would yank the editor around for no reason.
-       const panel = document.getElementById('panelTools');
        if (panel && panel.classList.contains('open')) {
            clearTimeout(this._revealTimer);
            this._revealTimer = setTimeout(() => {
@@ -16282,6 +16437,8 @@ initInfiniteRibbon() {
            }
            if (id === 'diff') {
                const files = Object.keys(Nexus.state.Vfs);
+               if (files.length < 2) return Nexus.shell.out('Compare needs at least two project files.', 'warn');
+               if (typeof Diff === 'undefined' || typeof Diff.diffLines !== 'function') return Nexus.shell.out('The diff engine did not load. Check the network or cached library files.', 'warn');
                const options = files.map(f => `<option value="${f}">${f}</option>`).join('');
                const lSel = document.getElementById('diffLeftSel');
                const rSel = document.getElementById('diffRightSel');
@@ -16329,6 +16486,7 @@ initInfiniteRibbon() {
        },
 
        openCombineModal() {
+           if (Object.keys(Nexus.state.Vfs).length < 2) return Nexus.shell.out('Combine needs at least two project files.', 'warn');
            this.openModal('combine');
        },
 

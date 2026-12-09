@@ -204,8 +204,8 @@
         <button id="ribbonMenuLint" onclick="Nexus.UI.toggleLint(); Nexus.UI.syncRibbonMenu()">🩺 Inline Lint</button>
         <button id="ribbonMenuAutocomplete" onclick="Nexus.UI.toggleAutocomplete(); Nexus.UI.syncRibbonMenu()">💡 Autocomplete</button>
         <div class="ribbon-dropdown-divider"></div>
-        <button onclick="Nexus.UI.toggleSidebar('diagnostics'); Nexus.UI.toggleRibbonMenu()">🩺 Diagnostics</button>
-        <button onclick="document.getElementById('panelRight')?.classList.remove('open'); document.getElementById('panelTerminal')?.classList.remove('open'); document.getElementById('panelTools')?.classList.add('open'); Nexus.UI.toggleRibbonMenu()">🧰 Tool Panel</button>
+        <button onclick="Nexus.UI.openDiagnosticsPanel(); Nexus.UI.toggleRibbonMenu()">🩺 Diagnostics</button>
+        <button onclick="Nexus.UI.openToolsPanel(); Nexus.UI.toggleRibbonMenu()">🧰 Tool Panel</button>
         <button id="ribbonMenuBookmark" onclick="Nexus.UI.toggleBookmarkHere(); Nexus.UI.syncRibbonMenu()">🔖 Bookmark Line</button>
         <button id="ribbonMenuBookmarkingEnabled" onclick="Nexus.UI.toggleBookmarkingEnabled(); Nexus.UI.syncRibbonMenu()">🔖 Bookmarking Enabled</button>
         <button onclick="Nexus.UI.openBookmarksPanel()">📑 All Bookmarks</button>
@@ -545,7 +545,7 @@
                 <div class="grid-2">
                     <button class="tool-btn" onclick="Nexus.outline.scan()">🗺️ Outline</button>
                     <button class="tool-btn" onclick="Nexus.idMap.open()">🔗 ID map</button>
-                    <button class="tool-btn" onclick="Nexus.graph.render(); Nexus.UI.openModal('graph')">🕸️ Dependencies</button>
+                    <button class="tool-btn" onclick="Nexus.UI.openModal('graph')">🕸️ Dependencies</button>
                     <button class="tool-btn" onclick="Nexus.intel.scan()">🧠 Code stats</button>
                     <button class="tool-btn" onclick="Nexus.docStats.show()">📊 Doc stats</button>
                     <button class="tool-btn" onclick="Nexus.clones.scan()">🐼 Find clones</button>
