@@ -13,8 +13,8 @@
 // Bumped v3 -> v4. The shell files changed substantially (binary/document
 // support, converters, the CM6 loading fix), and a stale cached app.js is
 // itself a bug source - it makes fixed code look broken on device.
-// v14: tool handler, converter, dependency, and non-destructive project-operation fixes.
-const CACHE = 'divide-shell-v14';
+// v15: restore the vanilla editor wrapper on CM6-to-basic engine swaps.
+const CACHE = 'divide-shell-v15';
 
 const APP_SHELL = [
   './',

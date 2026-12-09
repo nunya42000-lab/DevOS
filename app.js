@@ -6120,10 +6120,29 @@ compressor: {
                Nexus.state.isCM6 = false; // Sync global state
                
                cmContainer.style.display = 'none';
-               cmContainer.innerHTML = ""; 
+               cmContainer.innerHTML = "";
+
+               // Restore the WHOLE vanilla editor wrapper, not just the
+               // textarea inside it. The CM6 activation path hides
+               // rawTerm.parentElement (the flex:1 editor surface wrapper)
+               // so the CM6 surface can occupy the same slot. Previously
+               // this branch showed the textarea and gutter but forgot to
+               // show that parent wrapper again. Because #utilityBar is a
+               // later flex sibling in #editorView, the hidden editor
+               // wrapper left the utility bar as the first visible item —
+               // making it jump from the right edge almost to the left.
+               // Restore the wrapper before revealing its children so the
+               // editor keeps its reserved flex space and the utility bar
+               // remains docked on the right after every engine swap.
+               if (rawTerm.parentElement) {
+                   rawTerm.parentElement.style.display = 'block';
+                   rawTerm.parentElement.style.flex = '1';
+                   rawTerm.parentElement.style.minWidth = '0';
+                   rawTerm.parentElement.style.minHeight = '0';
+               }
                gutter.style.display = 'block';
                rawTerm.style.display = 'block';
-               
+
                rawTerm.value = currentCode;
                Nexus.UI.updateGutter();
                document.getElementById('footStatus').innerText = "ENGINE: VANILLA";
